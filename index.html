@@ -2835,7 +2835,7 @@ function renderConferencia(){
       ${totalDiv>0?`<div style="margin-top:10px;padding:10px 12px;background:var(--bad-bg);border-radius:10px;font-size:12px;color:var(--neg);font-weight:600">⚠️ Você marcou ${totalDiv} item(ns) com divergência. Acesse as abas Márcio/Raíssa para corrigir os valores.</div>`:''}
     </div>
 
-    <button class="imp-cta" onclick="goTab('importar')"><span class="imp-cta-ic">📥</span><span><b>Importar fatura do C6</b><small>Arquivo .zip do e-mail ou .csv do app. Confere sozinho e mostra o que falta lançar.</small></span></button>
+    <button class="imp-cta" onclick="goTab('importar')"><span class="imp-cta-ic">📥</span><span><b>Importar fatura (C6 ou Nubank)</b><small>Arquivo .csv do app do banco (ou o .zip do e-mail do C6). Confere sozinho e mostra o que falta lançar.</small></span></button>
 
     ${buildBankSection('Nubank',KEY_ICONS.mnu,'nu',m.mnu||[],m.rnu||[],'mnu','rnu')}
     ${buildBankSection('C6',KEY_ICONS.mc6,'c6',m.mc6||[],m.rc6||[],'mc6','rc6')}
@@ -3918,13 +3918,48 @@ async function impArquivo(input){
   }catch(err){console.warn(err);avisoPropagacao('⚠️ Não consegui ler o arquivo. '+(err&&err.message?err.message:''));}
 }
 function _numBR(s){s=String(s||'').trim().replace(/\s|R\$/g,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const v=parseFloat(s);return isFinite(v)?v:0;}
+// Linha de CSV separada por vírgula, respeitando aspas ("1.234,56").
+function _csvLinha(l){const out=[];let cur='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];
+  if(q){if(ch==='"'){if(l[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+  else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}
+  out.push(cur);return out.map(s=>s.trim());}
+// Nubank: date,title,amount — data AAAA-MM-DD, valor "1.234,56", parcela no fim do título ("- Parcela 2/3" ou "- 1/3"),
+// "Pix no Crédito - " / "Boleto no Crédito - " no começo. Não traz cartão nem nome de quem comprou.
+function processarNubankCSV(linhas,nome){
+  const compras=[],creditos=[];
+  linhas.slice(1).forEach(l=>{
+    const c=_csvLinha(l);if(c.length<3)return;
+    const v=_numBR(c[2]);if(!v)return;
+    let t=c[1]||'',forma=null;
+    let mm=t.match(/^pix no cr[eé]dito\s*-\s*/i);if(mm){forma='PIX_CREDITO';t=t.slice(mm[0].length);}
+    else if((mm=t.match(/^boleto no cr[eé]dito\s*-\s*/i))){forma='BOLETO_CREDITO';t=t.slice(mm[0].length);}
+    else if((mm=t.match(/^parcelamento de compra\s*-\s*/i)))t=t.slice(mm[0].length);
+    const pm=t.match(/\s*-\s*(?:parcela\s*)?(\d+)\s*\/\s*(\d+)\s*$/i);
+    if(pm)t=t.slice(0,pm.index);
+    const d=String(c[0]).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const r={data:d?d[3]+'/'+d[2]:'',nome:'',final:'',forma,catBanco:forma==='PIX_CREDITO'?'Pix no crédito':forma?'Boleto no crédito':'',
+      desc:t.trim(),parc:pm&&+pm[2]>1?{n:+pm[1],t:+pm[2]}:null,valor:Math.abs(v)};
+    (v<0?creditos:compras).push(r);
+  });
+  finalizarLeituraFatura('nu',compras,creditos,nome);
+}
+function finalizarLeituraFatura(banco,compras,creditos,nome){
+  // mês: a fatura que vence em AAAA-MM traz os lançamentos do mês anterior
+  let venc=null,mesIdx=G.current;
+  const md=String(nome).match(/(\d{4})-(\d{2})-(\d{2})/);
+  if(md){venc=md[3]+'/'+md[2]+'/'+md[1];const ord=(+md[1])*12+(+md[2]-1)-1;const i=G.months.findIndex(mo=>mesOrdinal(mo.name)===ord);if(i>=0)mesIdx=i;}
+  IMP={banco,arquivo:nome,venc,mesIdx,compras,creditos,pessoa:{},marcados:{},parteR:{}};
+  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':(banco==='c6'&&FINAL_PESSOA_PADRAO[r.final])||'M';IMP.marcados[i]=true;});
+  calcularImportacao();goTab('importar');
+}
 function processarFaturaCSV(texto,nome){
   const linhas=texto.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim());
   if(!linhas.length){avisoPropagacao('⚠️ O arquivo está vazio.');return;}
+  if(/^\s*"?date"?\s*,\s*"?title"?\s*,\s*"?amount"?/i.test(linhas[0])){processarNubankCSV(linhas,nome);return;}
   const cab=linhas[0].split(';').map(c=>semAcento(c.replace(/"/g,'').trim()));
   const col=t=>cab.findIndex(c=>c.startsWith(t));
   const iData=col('data de compra'),iNome=col('nome no cartao'),iFinal=col('final do cartao'),iCat=col('categoria'),iDesc=col('descricao'),iParc=col('parcela'),iVal=col('valor (em r$)');
-  if(iData<0||iDesc<0||iVal<0){avisoPropagacao('⚠️ Formato não reconhecido. Por enquanto o app lê a fatura em CSV do C6.');return;}
+  if(iData<0||iDesc<0||iVal<0){avisoPropagacao('⚠️ Formato não reconhecido. O app lê a fatura em CSV do C6 e do Nubank.');return;}
   const compras=[],creditos=[];
   linhas.slice(1).forEach(l=>{
     const c=l.split(';').map(x=>x.replace(/^"|"$/g,'').trim());if(c.length<=iVal)return;
@@ -3933,21 +3968,16 @@ function processarFaturaCSV(texto,nome){
     const r={data:(c[iData]||'').slice(0,5),nome:iNome>=0?c[iNome]:'',final:iFinal>=0?c[iFinal]:'',catBanco:iCat>=0?c[iCat]:'',desc:c[iDesc]||'',parc:pm&&+pm[2]>1?{n:+pm[1],t:+pm[2]}:null,valor:Math.abs(v)};
     (v<0?creditos:compras).push(r);
   });
-  // mês: a fatura que vence em AAAA-MM traz os lançamentos do mês anterior
-  let venc=null,mesIdx=G.current;
-  const md=String(nome).match(/(\d{4})-(\d{2})-(\d{2})/);
-  if(md){venc=md[3]+'/'+md[2]+'/'+md[1];const ord=(+md[1])*12+(+md[2]-1)-1;const i=G.months.findIndex(mo=>mesOrdinal(mo.name)===ord);if(i>=0)mesIdx=i;}
-  IMP={banco:'c6',arquivo:nome,venc,mesIdx,compras,creditos,pessoa:{},marcados:{},parteR:{}};
-  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':(FINAL_PESSOA_PADRAO[r.final]||'M');IMP.marcados[i]=true;});
-  calcularImportacao();goTab('importar');
+  finalizarLeituraFatura('c6',compras,creditos,nome);
 }
-const _STOP=new Set(['br','com','www','ltda','sa','me','eireli','pag','pagamento','de','da','do','e','dos','das','compra','loja','div','dividido']);
+const _STOP=new Set(['br','com','www','ltda','sa','me','eireli','pag','pagamento','de','da','do','e','dos','das','compra','loja','div','dividido','pix','credito','boleto','parcela','parcelamento','mp','ifd','pg']);
 function _tokens(s){return semAcento(descDisplay(String(s||''))).replace(/[^a-z0-9]+/g,' ').split(' ').filter(t=>t.length>=2&&!_STOP.has(t));}
 function _sim(a,b){const A=_tokens(a),B=_tokens(b);if(!A.length||!B.length)return 0;let n=0;A.forEach(t=>{if(B.some(u=>u===t||(t.length>=4&&u.length>=4&&(u.startsWith(t)||t.startsWith(u)))))n++;});return n/Math.min(A.length,B.length);}
+function impKeys(){return IMP&&IMP.banco==='nu'?{M:'mnu',R:'rnu'}:{M:'mc6',R:'rc6'};}
 function calcularImportacao(){
-  const m=G.months[IMP.mesIdx];
-  const app=[...(m.mc6||[]).map((it,idx)=>({key:'mc6',it,idx})),...(m.rc6||[]).map((it,idx)=>({key:'rc6',it,idx})),
-    ...(m.fix||[]).map((it,idx)=>({key:'fix',it,idx})).filter(x=>bancoDoCartao(x.it.cartao)==='c6')];
+  const m=G.months[IMP.mesIdx],K=impKeys();
+  const app=[...(m[K.M]||[]).map((it,idx)=>({key:K.M,it,idx})),...(m[K.R]||[]).map((it,idx)=>({key:K.R,it,idx})),
+    ...(m.fix||[]).map((it,idx)=>({key:'fix',it,idx})).filter(x=>bancoDoCartao(x.it.cartao)===IMP.banco)];
   const parcApp=it=>{const p=String(it.desc||'').match(/(\d+)-(\d+)\s*$/);return p?{n:+p[1],t:+p[2]}:null;};
   const info=(r,a)=>{const pa=parcApp(a.it);const parcOk=!!(r.parc&&pa&&r.parc.n===pa.n&&r.parc.t===pa.t);
     return {s:_sim(r.desc,a.it.desc),parcOk,parcRuim:!!(r.parc&&pa&&!parcOk),dataOk:(a.it.data||'')===r.data};};
@@ -3964,7 +3994,7 @@ function calcularImportacao(){
       if(forte&&a.key!=='fix')ok.push({ai,a,f});
     });
     // compra dividida: um lançamento do Márcio + um da Raíssa
-    ok.filter(x=>x.a.key==='mc6').forEach(x=>ok.filter(y=>y.a.key==='rc6').forEach(y=>{
+    ok.filter(x=>x.a.key===K.M).forEach(x=>ok.filter(y=>y.a.key===K.R).forEach(y=>{
       const soma=(+x.a.it.val||0)+(+y.a.it.val||0),dv=Math.abs(soma-r.valor);
       const score=(x.f.s+y.f.s)*20+(x.f.parcOk&&y.f.parcOk?30:0);
       if(dv<0.015)cand.push({ri,ais:[x.ai,y.ai],nivel:2,score});
@@ -4004,13 +4034,13 @@ function impAdicionar(){
   if(!sel.length){avisoPropagacao('Selecione ao menos um lançamento para adicionar.');return;}
   const total=sel.reduce((t,x)=>t+x.r.valor,0);
   if(!confirm(`Adicionar ${plural(sel.length,'compra','compras')} (${fmt(total)}) em ${m.name}?\n\nParcelas também vão para os meses seguintes que já existem.`))return;
-  const cartoesC6=getCartoes('c6').map(c=>c.digitos);const conf=Object.assign({},m.conf||{});let parcs=0;
+  const K=impKeys(),cartoesBanco=getCartoes(IMP.banco).map(c=>c.digitos);const conf=Object.assign({},m.conf||{});let parcs=0;
   sel.forEach(({r,ri})=>{
     const base={desc:toCapitalize(r.desc)+(r.parc?` ${r.parc.n}-${r.parc.t}`:''),data:r.data};
     const cat=_catDoBanco(r.catBanco,r.desc);if(cat){base.cat=cat;base._catManual=true;}
-    if(r.final&&cartoesC6.includes(r.final))base.cartao=r.final;
+    if(r.forma)base.cartao=r.forma;else if(r.final&&cartoesBanco.includes(r.final))base.cartao=r.final;
     const p=IMP.pessoa[ri];
-    const partes=p==='D'?[['mc6',+(r.valor-impParteR(ri)).toFixed(2)],['rc6',impParteR(ri)]]:[[p==='R'?'rc6':'mc6',+r.valor.toFixed(2)]];
+    const partes=p==='D'?[[K.M,+(r.valor-impParteR(ri)).toFixed(2)],[K.R,impParteR(ri)]]:[[p==='R'?K.R:K.M,+r.valor.toFixed(2)]];
     partes.filter(([,v])=>v>0).forEach(([key,val])=>{
       const item={...base,val};(m[key]||(m[key]=[])).push(item);conf[confItemKey(key,item)]='ok';
       if(r.parc&&r.parc.n<r.parc.t){propagarParcelas(key,item,IMP.mesIdx);parcs++;}
@@ -4025,10 +4055,10 @@ function renderImportar(){
   if(!IMP){
     el.innerHTML=`<div><div class="page-title">📥 Importar fatura</div>
       <div class="form-card">
-        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px">Fatura do C6</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px">Fatura do C6 ou do Nubank</div>
         <ol class="imp-passos">
-          <li>No app do C6, vá na fatura e peça o arquivo em <b>CSV</b>.</li>
-          <li>Use o <b>.zip</b> que chega no e-mail (senha: 6 primeiros dígitos do CPF) ou o <b>.csv</b>.</li>
+          <li>Com a fatura <b>fechada</b>, peça o arquivo em <b>CSV</b> no app do banco.</li>
+          <li><b>C6:</b> use o <b>.zip</b> do e-mail (senha: 6 primeiros dígitos do CPF) ou o <b>.csv</b>. <b>Nubank:</b> use o <b>.csv</b>.</li>
           <li>Escolha o arquivo abaixo. O app confere tudo, inclusive compras divididas com a Raíssa, e mostra o que falta lançar.</li>
         </ol>
         ${input('📂 Escolher arquivo da fatura','btn-submit')}
@@ -4039,13 +4069,14 @@ function renderImportar(){
   const m=G.months[IMP.mesIdx],R=IMP.res;
   const totF=IMP.compras.reduce((t,r)=>t+r.valor,0);
   const sumR=l=>l.reduce((t,x)=>t+x.r.valor,0);
-  const quem=a=>a.key==='rc6'?'💜 Raíssa':a.key==='fix'?'🏠 Fixo':'👤 Márcio';
+  const K=impKeys(),bancoNome=IMP.banco==='nu'?'Nubank':'C6';
+  const quem=a=>a.key===K.R?'💜 Raíssa':a.key==='fix'?'🏠 Fixo':'👤 Márcio';
   const noApp=as=>as.length>1?`➗ Dividido: ${as.map(a=>quem(a)+' '+fmt(a.it.val)).join(' + ')}`:`${quem(as[0])} · ${escHtml(descDisplay(as[0].it.desc))}${as[0].it.val!==undefined?' · '+fmt(as[0].it.val):''}`;
   const linhaR=(r,extra)=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}${r.parc?` <span class="busca-parc">${r.parc.n}/${r.parc.t}</span>`:''}</div><div class="busca-meta">${escHtml(r.data)}${r.final?' · final '+escHtml(r.final):''}</div>${extra||''}</div><div class="imp-val">${fmt(r.valor)}</div></div>`;
   const opts=G.months.map((mo,i)=>`<option value="${i}"${i===IMP.mesIdx?' selected':''}>${escHtml(mo.name)}</option>`).join('');
   el.innerHTML=`<div><div class="page-title">📥 Importar fatura</div>
     <div class="form-card">
-      <div class="imp-head"><div><b>C6</b> · ${escHtml(IMP.arquivo)}</div>${IMP.venc?`<div class="busca-meta">Fatura que vence em ${IMP.venc}</div>`:''}</div>
+      <div class="imp-head"><div><b>${bancoNome}</b> · ${escHtml(IMP.arquivo)}</div>${IMP.venc?`<div class="busca-meta">Fatura que vence em ${IMP.venc}</div>`:''}</div>
       <label class="flabel" style="margin-top:12px">Conferir com os lançamentos de</label>
       <select onchange="IMP.mesIdx=+this.value;calcularImportacao();renderImportar()">${opts}</select>
       <div class="imp-resumo">
