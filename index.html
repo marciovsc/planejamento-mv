@@ -498,6 +498,8 @@ button{transition:transform .12s,filter .15s}
 .imp-pessoa .bchip{padding:5px 10px;font-size:11px}
 .imp-div{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--text2)}
 .imp-div input{width:100px;padding:6px 8px;font-size:13px!important}
+.imp-motivo{font-size:11px;color:var(--warn);margin-top:3px;line-height:1.4}
+.imp-motivo b{color:inherit}.imp-motivo b.neg{color:var(--neg)}.imp-motivo b.pos{color:var(--pos)}
 .imp-cmp{font-size:11px;color:var(--text2);margin-top:4px}
 .imp-cmp b.neg{color:var(--neg)}.imp-cmp b.pos{color:var(--pos)}
 .imp-det summary{cursor:pointer;list-style:none}
@@ -3982,15 +3984,22 @@ function calcularImportacao(){
   const info=(r,a)=>{const pa=parcApp(a.it);const parcOk=!!(r.parc&&pa&&r.parc.n===pa.n&&r.parc.t===pa.t);
     return {s:_sim(r.desc,a.it.desc),parcOk,parcRuim:!!(r.parc&&pa&&!parcOk),dataOk:(a.it.data||'')===r.data};};
   // Candidatos em níveis: 1 valor igual + nome/parcela/data parecidos; 2 compra dividida (Márcio + Raíssa somam o valor);
-  // 3 só o valor igual; 4 nome parecido e valor diferente; 5 dividida com soma diferente.
+  // 3 só o valor igual; 4 diferença (valor e/ou número da parcela); 5 dividida com soma diferente.
+  // Parcela com número diferente (app 4/6 x fatura 3/6) não descarta o par: vira "diferença", para o Márcio corrigir.
   const cand=[];
   IMP.compras.forEach((r,ri)=>{
     const ok=[];
     app.forEach((a,ai)=>{
-      const f=info(r,a);if(f.parcRuim)return;
+      const f=info(r,a);
       const dv=Math.abs((+a.it.val||0)-r.valor),ev=f.s>=0.3||f.parcOk||f.dataOk,forte=f.s>=0.5||f.parcOk;
+      if(f.parcRuim){
+        // mesma compra com a parcela numerada diferente: valor igual (ou quase) e mesmo total de parcelas
+        const pa=parcApp(a.it);
+        if((dv<=0.05||(f.s>=0.5&&dv<=Math.max(5,r.valor*0.3)))&&pa.t===r.parc.t)cand.push({ri,ais:[ai],nivel:4,score:f.s*40+20-dv*10,parcApp:pa});
+        return;
+      }
       if(dv<0.015)cand.push({ri,ais:[ai],nivel:ev?1:3,score:f.s*40+(f.parcOk?30:0)+(f.dataOk?10:0)});
-      else if(forte&&dv<=Math.max(5,r.valor*0.3))cand.push({ri,ais:[ai],nivel:4,score:f.s*40+(f.parcOk?30:0)-dv/r.valor*10});
+      else if((forte||dv<=0.05)&&dv<=Math.max(5,r.valor*0.3))cand.push({ri,ais:[ai],nivel:4,score:f.s*40+(f.parcOk?30:0)-dv/r.valor*10});
       if(forte&&a.key!=='fix')ok.push({ai,a,f});
     });
     // compra dividida: um lançamento do Márcio + um da Raíssa
@@ -4006,7 +4015,7 @@ function calcularImportacao(){
   cand.forEach(c=>{
     if(usadoR.has(c.ri)||c.ais.some(i=>usadoA.has(i)))return;
     usadoR.add(c.ri);c.ais.forEach(i=>usadoA.add(i));
-    res[c.nivel===4||c.nivel===5?'div':'ok'].push({r:IMP.compras[c.ri],ri:c.ri,as:c.ais.map(i=>app[i]),soValor:c.nivel===3});
+    res[c.nivel===4||c.nivel===5?'div':'ok'].push({r:IMP.compras[c.ri],ri:c.ri,as:c.ais.map(i=>app[i]),soValor:c.nivel===3,parcApp:c.parcApp||null});
   });
   res.falta=IMP.compras.map((r,ri)=>({r,ri})).filter(x=>!usadoR.has(x.ri));
   res.soApp=app.filter((a,ai)=>!usadoA.has(ai));
@@ -4082,7 +4091,7 @@ function renderImportar(){
       <div class="imp-resumo">
         <div><span>Total da fatura</span><b>${fmt(totF)}</b><small>${plural(IMP.compras.length,'compra','compras')}</small></div>
         <div class="ok"><span>✅ Batem</span><b>${R.ok.length}</b><small>${fmt(sumR(R.ok))}</small></div>
-        <div class="${R.div.length?'warn':''}"><span>⚠️ Valor diferente</span><b>${R.div.length}</b><small>${fmt(sumR(R.div))}</small></div>
+        <div class="${R.div.length?'warn':''}"><span>⚠️ Diferenças</span><b>${R.div.length}</b><small>${fmt(sumR(R.div))}</small></div>
         <div class="${R.falta.length?'warn':''}"><span>➕ Faltam no app</span><b>${R.falta.length}</b><small>${fmt(sumR(R.falta))}</small></div>
       </div>
       ${(R.ok.length||R.div.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
@@ -4097,8 +4106,13 @@ function renderImportar(){
         <div class="imp-val">${fmt(r.valor)}</div></div>`;}).join('')}
       <div style="padding:12px 16px"><button class="btn-submit" onclick="impAdicionar()">Adicionar selecionados</button></div></div>`:''}
 
-    ${R.div.length?`<div class="list-card"><div class="list-head"><div class="list-title">⚠️ Valor diferente</div></div>
-      ${R.div.map(x=>{const v=x.as.reduce((t,a)=>t+(+a.it.val||0),0);const d=x.r.valor-v;return linhaR(x.r,`<div class="imp-cmp">No app: ${noApp(x.as)} <b class="${d>0?'neg':'pos'}">(${d>0?'+':''}${fmt(d)})</b></div>`);}).join('')}</div>`:''}
+    ${R.div.length?`<div class="list-card"><div class="list-head"><div class="list-title">⚠️ Diferenças</div><span class="busca-sub">${(()=>{const t=+R.div.reduce((s,x)=>s+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0).toFixed(2);return Math.abs(t)<0.005?'':`${t>0?'+':''}${fmt(t)} na fatura`;})()}</span></div>
+      ${R.div.map(x=>{const v=x.as.reduce((t,a)=>t+(+a.it.val||0),0);const d=+(x.r.valor-v).toFixed(2);
+        const motivos=[];
+        if(x.parcApp)motivos.push(`parcela no app <b>${x.parcApp.n}/${x.parcApp.t}</b>, na fatura <b>${x.r.parc.n}/${x.r.parc.t}</b>`);
+        if(Math.abs(d)>=0.005)motivos.push(`valor ${Math.abs(d)<=0.05?'com diferença de centavos':'diferente'}: <b class="${d>0?'neg':'pos'}">${d>0?'+':''}${fmt(d)}</b> na fatura`);
+        return linhaR(x.r,`<div class="imp-cmp">No app: ${noApp(x.as)}</div><div class="imp-motivo">${motivos.join(' · ')}</div>`);}).join('')}
+      <div class="sim-hint" style="margin:0;padding:10px 16px 14px">Corrija no app o que estiver errado (✏️ no lançamento). A soma das diferenças de valor explica a diferença entre o total do app e o da fatura.</div></div>`:''}
 
     ${R.soApp.length?`<div class="list-card"><div class="list-head"><div class="list-title">❓ No app, mas não na fatura</div></div>
       ${R.soApp.map(a=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(descDisplay(a.it.desc))}</div><div class="busca-meta">${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}</div></div><div class="imp-val">${fmt(a.it.val)}</div></div>`).join('')}
