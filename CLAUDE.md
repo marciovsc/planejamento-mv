@@ -90,7 +90,10 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 - Painel: `renderPainel()`; gráfico "Próximos meses": `calcProjecao()`, `htmlProjecao()`, `drawProjecao()`
   (começa no **mês atual do calendário**; meses existentes usam dados reais, os demais são estimados).
 - Busca global: `renderBusca()`, `buscaResultados()`.
-- Importar fatura do C6 (aba `importar`, botão na Conferir): `impArquivo()` lê o `.csv` ou o `.zip` com senha do e-mail
+- Importar fatura do **C6 e do Nubank** (aba `importar`, botão na Conferir). Nubank: `processarNubankCSV()` lê `date,title,amount`
+  (data AAAA-MM-DD, valor "1.234,56" entre aspas, parcela no fim do título, "Pix no Crédito - "/"Boleto no Crédito - " no começo → `cartao` PIX_CREDITO/BOLETO_CREDITO);
+  arquivo `Nubank_AAAA-MM-DD.csv` = vencimento; não traz cartão nem nome, então a pessoa sugerida é Márcio. Casa com `mnu`, `rnu` e fixos do Nubank (`impKeys()`).
+  C6: `impArquivo()` lê o `.csv` ou o `.zip` com senha do e-mail
   (ZipCrypto + `DecompressionStream`, tudo no aparelho, senha nunca salva); `processarFaturaCSV()` lê as colunas do C6
   (`Data de Compra;Nome no Cartão;Final do Cartão;Categoria;Descrição;Parcela;…;Valor (em R$)`, valor com ponto);
   nome do arquivo `Fatura_AAAA-MM-DD.csv` = vencimento, logo lançamentos do mês anterior. `calcularImportacao()` casa cada
