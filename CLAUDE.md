@@ -72,6 +72,7 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
   - `PIX_CREDITO` → Nubank (só existe no Nubank)
   - `BOLETO_CREDITO` → Nubank (código antigo, mantido)
   - `BOLETO_CREDITO_C6` → C6
+  - `NUPAY` → Nubank (pagamento online NuPay, cobrado na fatura do Nubank)
   - Use `bancoDoCartao(cod)` para saber o banco de qualquer lançamento ou fixo. `null` = fora do cartão.
 - Painel: **Gastos = Nubank MV + C6 MV + Fixos fora do cartão** (os fixos cobrados no cartão já estão dentro dos quadros dos bancos).
 
