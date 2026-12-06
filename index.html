@@ -1081,7 +1081,8 @@ function saveCartoes(cartoes){
 // Formas de pagamento no crédito que não são um cartão físico, sempre disponíveis por banco.
 // Pix no crédito só existe no Nubank; boleto no crédito existe nos dois.
 // ('BOLETO_CREDITO' é o código antigo e continua valendo como Nubank.)
-const FORMAS_VIRTUAIS={nu:['PIX_CREDITO','BOLETO_CREDITO'],c6:['BOLETO_CREDITO_C6']};
+// NuPay: pagamento online do Nubank (sem cartão), cobrado na fatura do Nubank.
+const FORMAS_VIRTUAIS={nu:['PIX_CREDITO','BOLETO_CREDITO','NUPAY'],c6:['BOLETO_CREDITO_C6']};
 function ehFormaVirtual(cod){return Object.values(FORMAS_VIRTUAIS).some(l=>l.includes(cod));}
 function getCartoes(banco){
   const reais=loadCartoes().filter(c=>c.banco===banco&&!ehFormaVirtual(c.digitos));
@@ -1098,6 +1099,7 @@ function formasOptsTodas(sel){
 }
 function cartaoLabel(digitos){
   if(digitos==='PIX_CREDITO') return '💸 Pix Crédito';
+  if(digitos==='NUPAY') return '🟣 NuPay';
   if(digitos==='BOLETO_CREDITO') return '📄 Boleto Crédito Nubank';
   if(digitos==='BOLETO_CREDITO_C6') return '📄 Boleto Crédito C6';
   return digitos?`•••• ${digitos}`:'Sem cartão';
@@ -1512,7 +1514,7 @@ function itemRow(it,i,key){
         <div class="item-desc" style="color:var(--text)">${descDisplay(it.desc)}</div>
         <div style="display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap">
           ${(()=>{const pm=it.desc.match(/(\d+)-(\d+)/);const parc=pm?`${pm[1]}/${pm[2]}`:null;if(it.data&&parc)return`<span style="display:inline-flex;align-items:center;border-radius:8px;overflow:hidden;background:rgba(var(--ink-rgb),.05)"><span style="font-size:12px;color:var(--text2);padding:3px 9px">${it.data}</span><span style="width:1px;background:var(--border);align-self:stretch"></span><span style="font-size:11px;font-weight:700;color:var(--blue-txt);padding:3px 9px;background:rgba(37,99,235,.18)">${parc}</span></span>`;if(parc)return`<span style="display:inline-flex;align-items:center;border-radius:8px;overflow:hidden;background:rgba(37,99,235,.18)"><span style="font-size:11px;font-weight:700;color:var(--blue-txt);padding:3px 9px">${parc}</span></span>`;if(it.data)return`<span style="font-size:11px;color:#64748b">${it.data}</span>`;return'';})()}
-          ${it.cartao?`<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:6px;background:var(--chip-bg);color:${it.cartao==='PIX_CREDITO'?'#14b8a6':String(it.cartao).startsWith('BOLETO_CREDITO')?'#ca8a04':'var(--text2)'}">${cartaoLabel(it.cartao)}</span>`:''}
+          ${it.cartao?`<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:6px;background:var(--chip-bg);color:${it.cartao==='NUPAY'?'#a78bfa':it.cartao==='PIX_CREDITO'?'#14b8a6':String(it.cartao).startsWith('BOLETO_CREDITO')?'#ca8a04':'var(--text2)'}">${cartaoLabel(it.cartao)}</span>`:''}
           ${cat?`<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:6px;background:${cat.color}22;color:${cat.color}">${cat.emoji} ${cat.label}</span>`:''}
         </div>
       </div>
@@ -2375,7 +2377,7 @@ function renderCartoesBlock(){
 
   return `<div style="background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow);border:1px solid var(--border)">
     <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">💳 Meus Cartões</div>
-    <div style="font-size:12px;color:var(--text3);margin-bottom:16px">Cadastre os 4 últimos dígitos dos cartões. Pix no crédito (Nubank) e boleto no crédito (Nubank e C6) já ficam disponíveis automaticamente.</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:16px">Cadastre os 4 últimos dígitos dos cartões. Pix no crédito e NuPay (Nubank) e boleto no crédito (Nubank e C6) já ficam disponíveis automaticamente.</div>
     ${bancoSection('Nubank','<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#820AD1"/><text x="10" y="14" text-anchor="middle" font-family="Arial" font-weight="700" font-size="9" fill="white">NU</text></svg>','nu',nu)}
     ${bancoSection('C6','<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#242424"/><text x="10" y="14" text-anchor="middle" font-family="Arial" font-weight="700" font-size="9" fill="white">C6</text></svg>','c6',c6)}
   </div>`;
@@ -3934,12 +3936,13 @@ function processarNubankCSV(linhas,nome){
     const v=_numBR(c[2]);if(!v)return;
     let t=c[1]||'',forma=null;
     let mm=t.match(/^pix no cr[eé]dito\s*-\s*/i);if(mm){forma='PIX_CREDITO';t=t.slice(mm[0].length);}
+    else if((mm=t.match(/^nu\s?pay\s*[-*:]?\s*/i))){forma='NUPAY';t=t.slice(mm[0].length);}
     else if((mm=t.match(/^boleto no cr[eé]dito\s*-\s*/i))){forma='BOLETO_CREDITO';t=t.slice(mm[0].length);}
     else if((mm=t.match(/^parcelamento de compra\s*-\s*/i)))t=t.slice(mm[0].length);
     const pm=t.match(/\s*-\s*(?:parcela\s*)?(\d+)\s*\/\s*(\d+)\s*$/i);
     if(pm)t=t.slice(0,pm.index);
     const d=String(c[0]).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const r={data:d?d[3]+'/'+d[2]:'',nome:'',final:'',forma,catBanco:forma==='PIX_CREDITO'?'Pix no crédito':forma?'Boleto no crédito':'',
+    const r={data:d?d[3]+'/'+d[2]:'',nome:'',final:'',forma,catBanco:forma==='PIX_CREDITO'?'Pix no crédito':forma==='NUPAY'?'NuPay':forma?'Boleto no crédito':'',
       desc:t.trim(),parc:pm&&+pm[2]>1?{n:+pm[1],t:+pm[2]}:null,valor:Math.abs(v)};
     (v<0?creditos:compras).push(r);
   });
