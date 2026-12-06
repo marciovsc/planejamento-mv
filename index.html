@@ -473,6 +473,8 @@ button{transition:transform .12s,filter .15s}
 .btn-submit:hover{filter:brightness(1.08)}
 .list-card,.chart-card,.form-card,.fatura-card,.conf-bank-block,.month-mgr,.mcard{border-color:rgba(var(--ink-rgb),.07)}
 .fatura-card{transition:transform .2s}
+.div-total{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--text)}
+.div-total .bchip{padding:5px 10px;font-size:11px}
 .imp-cta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--radius);border:1px solid var(--nu);background:var(--nu-bg);color:var(--text);cursor:pointer;font-family:inherit}
 .imp-cta-ic{font-size:24px}
 .imp-cta b{display:block;font-size:14px}
@@ -1739,6 +1741,26 @@ function sincronizarDatas(){
 function propagarCategoria(key,itemDesc,novaCat,mesOrigemIdx){
   propagarEdicao(key,itemDesc,{cat:novaCat},mesOrigemIdx);
 }
+// -- COMPRAS DIVIDIDAS (Márcio + Raíssa) --
+// Uma compra dividida vira dois lançamentos no mesmo banco (mnu+rnu ou mc6+rc6) com o mesmo _div.
+// Lançamentos antigos, sem _div, são reconhecidos pelo mesmo nome (com confirmação) e passam a ficar ligados.
+const PAR_DIVISAO={mnu:'rnu',rnu:'mnu',mc6:'rc6',rc6:'mc6'};
+function novoIdDivisao(){return 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function parceiroDivisao(key,it,descAntiga){
+  const par=PAR_DIVISAO[key];if(!par)return null;
+  const lista=M()[par]||[];
+  if(it._div){const p=lista.find(x=>x._div===it._div);if(p)return {key:par,it:p,ligado:true};}
+  const p=lista.find(x=>x.desc===descAntiga&&!x._div);
+  return p?{key:par,it:p,ligado:false}:null;
+}
+// Propaga a edição de um lançamento para os meses seguintes (recorrente ou parcela). Retorna quantos meses mudaram.
+function propagarItemEditado(key,descAntiga,it){
+  if(G.current>=G.months.length-1)return 0;
+  if(it.recorrente&&!isParcelado(it)){const r=propagarRecorrenteEdicao(key,descAntiga,it,G.current);return r.atualizados+r.adicionados;}
+  if(isParcelado(it))return propagarEdicao(key,it.desc,{cat:it.cat||null,cartao:it.cartao||null,data:it.data||null,val:it.val},G.current);
+  return 0;
+}
+
 function saveEdit(){
   const desc=document.getElementById('ei-desc').value.trim();
   const val=parseFloat(document.getElementById('ei-val').value);
@@ -1748,7 +1770,7 @@ function saveEdit(){
   if(!desc||isNaN(val))return;
   const key=editState.key;
   const it=M()[key][editState.idx];
-  const antes={desc:it.desc,rec:!!it.recorrente};
+  const antes={desc:it.desc,rec:!!it.recorrente,val:+it.val||0};
   it.desc=desc;it.val=val;it.data=data;
   if(cat){it.cat=cat;it._catManual=true;}else{delete it.cat;delete it._catManual;}
   if(cartao){it.cartao=cartao;it._cartaoManual=true;}else{delete it.cartao;delete it._cartaoManual;}
@@ -1770,6 +1792,28 @@ function saveEdit(){
     const copias=copiasRecorrenteSeguintes(key,antes.desc,G.current);
     if(copias.length&&confirm(`"${antes.desc}" deixou de ser recorrente.\n\nRemover também dos ${copias.length} mês(es) seguinte(s)?`)){
       removerCopias(key,copias);aviso=`🗑️ "${antes.desc}" removido de ${plural(copias.length,'mês seguinte','meses seguintes')}.`;
+    }
+  }
+  // Compra dividida: a parte da outra pessoa acompanha a edição
+  const parc=parceiroDivisao(key,it,antes.desc);
+  if(parc){
+    const outra=parc.key[0]==='r'?'Raíssa':'Márcio';
+    const ok=parc.ligado||confirm(`"${descDisplay(antes.desc)}" também está lançado para ${outra === 'Raíssa' ? 'a Raíssa' : 'o Márcio'} (${fmt(parc.it.val)}).\n\nÉ a mesma compra dividida? OK = atualizar a parte ${outra === 'Raíssa' ? 'dela' : 'dele'} também.`);
+    if(ok){
+      const p=parc.it,descAntigaP=p.desc;
+      p.desc=it.desc;p.data=it.data;
+      if(it.cat){p.cat=it.cat;p._catManual=true;}else{delete p.cat;delete p._catManual;}
+      if(it.cartao){p.cartao=it.cartao;p._cartaoManual=true;}else{delete p.cartao;delete p._cartaoManual;}
+      if(it.recorrente)p.recorrente=true;else delete p.recorrente;
+      let valorTxt='';
+      if(Math.abs(it.val-antes.val)>0.004&&antes.val>0&&+p.val>0){
+        const novo=+((+p.val)*it.val/antes.val).toFixed(2);
+        if(confirm(`Você mudou o valor de ${fmt(antes.val)} para ${fmt(it.val)}.\n\nAjustar a parte ${outra==='Raíssa'?'da Raíssa':'do Márcio'} de ${fmt(p.val)} para ${fmt(novo)} (mesma proporção)?\n\nCancelar = manter ${fmt(p.val)}.`)){p.val=novo;valorTxt=` (valor ${fmt(novo)})`;}
+      }
+      const id=it._div||p._div||novoIdDivisao();it._div=id;p._div=id;
+      const nP=propagarItemEditado(parc.key,descAntigaP,p);
+      const msgP=`💜 Parte ${outra==='Raíssa'?'da Raíssa':'do Márcio'} atualizada também${valorTxt}`+(nP?`, inclusive em ${plural(nP,'mês seguinte','meses seguintes')}`:'')+'.';
+      aviso=(aviso&&aviso!=='SEM'?aviso+' ':'')+msgP;
     }
   }
   editState={key:null,idx:null};save();renderAll();
@@ -1800,10 +1844,24 @@ function delItem(key,idx){
     const oque=key==='fix'?'fixo':isParcelado(it)?'parcelado':'recorrente';
     if(copias.length&&!confirm(`"${descDisplay(it.desc)}" é ${oque}.\n\nApagar também dos ${plural(copias.length,'mês seguinte','meses seguintes')}?\n\nOK = apagar de todos · Cancelar = só deste mês`))copias=[];
   }
+  // Compra dividida: pergunta se apaga também a parte da outra pessoa
+  let parc=it?parceiroDivisao(key,it,it.desc):null,copiasP=[];
+  if(parc){
+    const outra=parc.key[0]==='r'?'a Raíssa':'o Márcio',dela=parc.key[0]==='r'?'dela':'dele';
+    const msg=parc.ligado
+      ?`"${descDisplay(it.desc)}" é uma compra dividida com ${outra} (parte ${dela}: ${fmt(parc.it.val)}).\n\nApagar também a parte ${dela}?\n\nOK = apagar as duas · Cancelar = só esta`
+      :`"${descDisplay(it.desc)}" também está lançado para ${outra} (${fmt(parc.it.val)}).\n\nÉ a mesma compra dividida? OK = apagar também a parte ${dela} · Cancelar = só esta`;
+    if(confirm(msg)){if(copias.length)copiasP=copiasRecorrenteSeguintes(parc.key,parc.it.desc,G.current);}
+    else parc=null;
+  }
   M()[key].splice(idx,1);
   if(copias.length)removerCopias(key,copias);
+  if(parc){const l=M()[parc.key];const k=l.indexOf(parc.it);if(k>=0)l.splice(k,1);if(copiasP.length)removerCopias(parc.key,copiasP);}
   save();renderAll();
-  if(copias.length)avisoPropagacao(`🗑️ "${descDisplay(it.desc)}" apagado deste mês e de ${plural(copias.length,'mês seguinte','meses seguintes')}.`);
+  const partes=[];
+  if(copias.length)partes.push(`deste mês e de ${plural(copias.length,'mês seguinte','meses seguintes')}`);
+  if(parc)partes.push(`junto com a parte ${parc.key[0]==='r'?'da Raíssa':'do Márcio'}`);
+  if(partes.length)avisoPropagacao(`🗑️ "${descDisplay(it.desc)}" apagado ${partes.join(', ')}.`);
 }
 
 // -- TABS --
@@ -2170,16 +2228,18 @@ function renderAdd(){
           </div>
           <div class="divisao-box" id="divisao-box">
             <div class="divisao-title">✂️ Valores divididos · mesmo cartão</div>
+            <div class="div-total"><span id="divisao-total">Digite o valor da parcela acima</span><button type="button" class="bchip" onclick="divisaoMeioAMeio()">½ Meio a meio</button></div>
             <div class="row2">
               <div class="fg" style="margin-bottom:8px">
                 <label class="flabel" style="color:var(--accent-txt)">👤 Valor Márcio (R$)</label>
-                <input type="number" id="f-val-m" placeholder="0,00" step="0.01" oninput="calcDivisaoRaissa()">
+                <input type="number" id="f-val-m" placeholder="0,00" step="0.01" inputmode="decimal" oninput="completarDivisao('m')">
               </div>
               <div class="fg" style="margin-bottom:8px">
                 <label class="flabel" style="color:var(--rai-soft)">💜 Valor Raíssa (R$)</label>
-                <input type="number" id="f-val-r" placeholder="0,00" step="0.01">
+                <input type="number" id="f-val-r" placeholder="0,00" step="0.01" inputmode="decimal" oninput="completarDivisao('r')">
               </div>
             </div>
+            <div class="sim-hint" style="margin:0 0 6px;text-align:center">Digite uma das partes: a outra se completa com o resto.</div>
             <div id="divisao-preview" style="font-size:11px;color:var(--text3);text-align:center;margin-top:4px"></div>
           </div>
         </div>
@@ -2258,18 +2318,37 @@ function toggleDivisaoAtiva(){
   const btn=document.getElementById('btn-dividir');
   if(box){if(window._divisaoAtiva){box.classList.add('active');}else{box.classList.remove('active');}}
   if(btn){btn.style.background=window._divisaoAtiva?'#4c1d95':'var(--surface2)';btn.style.color=window._divisaoAtiva?'#c4b5fd':'var(--text2)';btn.style.borderColor=window._divisaoAtiva?'#7c3aed':'var(--border)';btn.textContent=window._divisaoAtiva?'Ativado ✓':'Ativar';}
-  if(window._divisaoAtiva)atualizaDivisao();
+  if(window._divisaoAtiva){
+    // começa vazio: o Márcio diz quanto fica para cada um
+    const elM=document.getElementById('f-val-m'),elR=document.getElementById('f-val-r');
+    if(elM)elM.value='';if(elR)elR.value='';window._divUltimo=null;
+    atualizaDivisao();setTimeout(()=>{if(elM)elM.focus();},50);
+  }
 }
 
+// Divisão: o Márcio digita uma das partes e a outra se completa com o resto do valor da parcela.
+function _divTotal(){return parseFloat(document.getElementById('f-val')?.value)||0;}
 function atualizaDivisao(){
   if(!window._divisaoAtiva)return;
-  const val=parseFloat(document.getElementById('f-val')?.value)||0;
-  const metade=parseFloat((val/2).toFixed(2));
-  const elM=document.getElementById('f-val-m');
-  const elR=document.getElementById('f-val-r');
-  if(elM) elM.value=metade;
-  if(elR) elR.value=metade;
+  const tot=_divTotal(),el=document.getElementById('divisao-total');
+  if(el)el.textContent=tot>0?`Total da parcela: ${fmt(tot)}`:'Digite o valor da parcela acima';
+  // se o total mudar, mantém a última parte digitada e recalcula a outra
+  if(window._divUltimo)completarDivisao(window._divUltimo,true);
   atualizaPreviewDivisao();
+}
+function completarDivisao(quem,semMarcar){
+  if(!semMarcar)window._divUltimo=quem;
+  const tot=_divTotal();const elM=document.getElementById('f-val-m'),elR=document.getElementById('f-val-r');
+  if(!elM||!elR)return;
+  const src=quem==='m'?elM:elR,dst=quem==='m'?elR:elM;
+  if(tot>0&&src.value!==''){const v=parseFloat(src.value)||0;dst.value=v<=tot?(+(tot-v).toFixed(2)):'';}
+  atualizaPreviewDivisao();
+}
+function divisaoMeioAMeio(){
+  const tot=_divTotal();if(!(tot>0)){avisoPropagacao('Digite primeiro o valor da parcela.');return;}
+  const m=+(Math.ceil(tot*100/2)/100).toFixed(2);
+  document.getElementById('f-val-m').value=m;document.getElementById('f-val-r').value=+(tot-m).toFixed(2);
+  window._divUltimo='m';atualizaPreviewDivisao();
 }
 
 function calcDivisaoRaissa(){
@@ -2284,7 +2363,10 @@ function atualizaPreviewDivisao(){
   if(!prev)return;
   if(valM>0||valR>0){
     const sufixo=pTotal>1?` (${pTotal}x cada)`:'';
-    prev.textContent=`👤 Márcio: ${fmt(valM)}${sufixo} · 💜 Raíssa: ${fmt(valR)}${sufixo}`;
+    const soma=valM+valR,pc=v=>soma>0?` (${Math.round(v/soma*100)}%)`:'';
+    const tot=_divTotal(),erro=tot>0&&Math.abs(soma-tot)>0.009;
+    prev.innerHTML=`👤 Márcio: <b>${fmt(valM)}</b>${pc(valM)}${sufixo} · 💜 Raíssa: <b>${fmt(valR)}</b>${pc(valR)}${sufixo}`+
+      (erro?`<div style="color:var(--neg);margin-top:4px">⚠️ A soma (${fmt(soma)}) é diferente do total (${fmt(tot)})</div>`:'');
   }else{prev.textContent='';}
 }
 
@@ -3110,12 +3192,14 @@ function addGasto(){
     const valM=parseFloat(document.getElementById('f-val-m')?.value)||0;
     const valR=parseFloat(document.getElementById('f-val-r')?.value)||0;
     if(valM<=0||valR<=0){alert('Informe os valores de Márcio e Raíssa para dividir!');return;}
+    if(Math.abs(valM+valR-valTotal)>0.009&&!confirm(`A soma das partes (${fmt(valM+valR)}) é diferente do valor da parcela (${fmt(valTotal)}).\n\nLançar assim mesmo?`))return;
 
     const keyM=tipo==='nu'?'mnu':'mc6';
     const keyR=tipo==='nu'?'rnu':'rc6';
 
-    const itemM={desc:desc+sufixo,val:parseFloat(valM.toFixed(2)),data};
-    const itemR={desc:desc+sufixo,val:parseFloat(valR.toFixed(2)),data};
+    const idDiv=novoIdDivisao();
+    const itemM={desc:desc+sufixo,val:parseFloat(valM.toFixed(2)),data,_div:idDiv};
+    const itemR={desc:desc+sufixo,val:parseFloat(valR.toFixed(2)),data,_div:idDiv};
     if(cat){itemM.cat=cat;itemM._catManual=true;itemR.cat=cat;itemR._catManual=true;}
     if(cartao){itemM.cartao=cartao;itemR.cartao=cartao;}
     if(recorrente){itemM.recorrente=true;itemR.recorrente=true;}
@@ -4051,7 +4135,7 @@ function impAdicionar(){
     const base={desc:toCapitalize(r.desc)+(r.parc?` ${r.parc.n}-${r.parc.t}`:''),data:r.data};
     const cat=_catDoBanco(r.catBanco,r.desc);if(cat){base.cat=cat;base._catManual=true;}
     if(r.forma)base.cartao=r.forma;else if(r.final&&cartoesBanco.includes(r.final))base.cartao=r.final;
-    const p=IMP.pessoa[ri];
+    const p=IMP.pessoa[ri];if(p==='D')base._div=novoIdDivisao();
     const partes=p==='D'?[[K.M,+(r.valor-impParteR(ri)).toFixed(2)],[K.R,impParteR(ri)]]:[[p==='R'?K.R:K.M,+r.valor.toFixed(2)]];
     partes.filter(([,v])=>v>0).forEach(([key,val])=>{
       const item={...base,val};(m[key]||(m[key]=[])).push(item);conf[confItemKey(key,item)]='ok';
