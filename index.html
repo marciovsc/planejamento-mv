@@ -1842,10 +1842,24 @@ function delItem(key,idx){
     const oque=key==='fix'?'fixo':isParcelado(it)?'parcelado':'recorrente';
     if(copias.length&&!confirm(`"${descDisplay(it.desc)}" é ${oque}.\n\nApagar também dos ${plural(copias.length,'mês seguinte','meses seguintes')}?\n\nOK = apagar de todos · Cancelar = só deste mês`))copias=[];
   }
+  // Compra dividida: pergunta se apaga também a parte da outra pessoa
+  let parc=it?parceiroDivisao(key,it,it.desc):null,copiasP=[];
+  if(parc){
+    const outra=parc.key[0]==='r'?'a Raíssa':'o Márcio',dela=parc.key[0]==='r'?'dela':'dele';
+    const msg=parc.ligado
+      ?`"${descDisplay(it.desc)}" é uma compra dividida com ${outra} (parte ${dela}: ${fmt(parc.it.val)}).\n\nApagar também a parte ${dela}?\n\nOK = apagar as duas · Cancelar = só esta`
+      :`"${descDisplay(it.desc)}" também está lançado para ${outra} (${fmt(parc.it.val)}).\n\nÉ a mesma compra dividida? OK = apagar também a parte ${dela} · Cancelar = só esta`;
+    if(confirm(msg)){if(copias.length)copiasP=copiasRecorrenteSeguintes(parc.key,parc.it.desc,G.current);}
+    else parc=null;
+  }
   M()[key].splice(idx,1);
   if(copias.length)removerCopias(key,copias);
+  if(parc){const l=M()[parc.key];const k=l.indexOf(parc.it);if(k>=0)l.splice(k,1);if(copiasP.length)removerCopias(parc.key,copiasP);}
   save();renderAll();
-  if(copias.length)avisoPropagacao(`🗑️ "${descDisplay(it.desc)}" apagado deste mês e de ${plural(copias.length,'mês seguinte','meses seguintes')}.`);
+  const partes=[];
+  if(copias.length)partes.push(`deste mês e de ${plural(copias.length,'mês seguinte','meses seguintes')}`);
+  if(parc)partes.push(`junto com a parte ${parc.key[0]==='r'?'da Raíssa':'do Márcio'}`);
+  if(partes.length)avisoPropagacao(`🗑️ "${descDisplay(it.desc)}" apagado ${partes.join(', ')}.`);
 }
 
 // -- TABS --
