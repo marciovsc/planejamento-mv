@@ -1739,6 +1739,26 @@ function sincronizarDatas(){
 function propagarCategoria(key,itemDesc,novaCat,mesOrigemIdx){
   propagarEdicao(key,itemDesc,{cat:novaCat},mesOrigemIdx);
 }
+// -- COMPRAS DIVIDIDAS (Márcio + Raíssa) --
+// Uma compra dividida vira dois lançamentos no mesmo banco (mnu+rnu ou mc6+rc6) com o mesmo _div.
+// Lançamentos antigos, sem _div, são reconhecidos pelo mesmo nome (com confirmação) e passam a ficar ligados.
+const PAR_DIVISAO={mnu:'rnu',rnu:'mnu',mc6:'rc6',rc6:'mc6'};
+function novoIdDivisao(){return 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function parceiroDivisao(key,it,descAntiga){
+  const par=PAR_DIVISAO[key];if(!par)return null;
+  const lista=M()[par]||[];
+  if(it._div){const p=lista.find(x=>x._div===it._div);if(p)return {key:par,it:p,ligado:true};}
+  const p=lista.find(x=>x.desc===descAntiga&&!x._div);
+  return p?{key:par,it:p,ligado:false}:null;
+}
+// Propaga a edição de um lançamento para os meses seguintes (recorrente ou parcela). Retorna quantos meses mudaram.
+function propagarItemEditado(key,descAntiga,it){
+  if(G.current>=G.months.length-1)return 0;
+  if(it.recorrente&&!isParcelado(it)){const r=propagarRecorrenteEdicao(key,descAntiga,it,G.current);return r.atualizados+r.adicionados;}
+  if(isParcelado(it))return propagarEdicao(key,it.desc,{cat:it.cat||null,cartao:it.cartao||null,data:it.data||null,val:it.val},G.current);
+  return 0;
+}
+
 function saveEdit(){
   const desc=document.getElementById('ei-desc').value.trim();
   const val=parseFloat(document.getElementById('ei-val').value);
@@ -1748,7 +1768,7 @@ function saveEdit(){
   if(!desc||isNaN(val))return;
   const key=editState.key;
   const it=M()[key][editState.idx];
-  const antes={desc:it.desc,rec:!!it.recorrente};
+  const antes={desc:it.desc,rec:!!it.recorrente,val:+it.val||0};
   it.desc=desc;it.val=val;it.data=data;
   if(cat){it.cat=cat;it._catManual=true;}else{delete it.cat;delete it._catManual;}
   if(cartao){it.cartao=cartao;it._cartaoManual=true;}else{delete it.cartao;delete it._cartaoManual;}
@@ -1770,6 +1790,28 @@ function saveEdit(){
     const copias=copiasRecorrenteSeguintes(key,antes.desc,G.current);
     if(copias.length&&confirm(`"${antes.desc}" deixou de ser recorrente.\n\nRemover também dos ${copias.length} mês(es) seguinte(s)?`)){
       removerCopias(key,copias);aviso=`🗑️ "${antes.desc}" removido de ${plural(copias.length,'mês seguinte','meses seguintes')}.`;
+    }
+  }
+  // Compra dividida: a parte da outra pessoa acompanha a edição
+  const parc=parceiroDivisao(key,it,antes.desc);
+  if(parc){
+    const outra=parc.key[0]==='r'?'Raíssa':'Márcio';
+    const ok=parc.ligado||confirm(`"${descDisplay(antes.desc)}" também está lançado para ${outra === 'Raíssa' ? 'a Raíssa' : 'o Márcio'} (${fmt(parc.it.val)}).\n\nÉ a mesma compra dividida? OK = atualizar a parte ${outra === 'Raíssa' ? 'dela' : 'dele'} também.`);
+    if(ok){
+      const p=parc.it,descAntigaP=p.desc;
+      p.desc=it.desc;p.data=it.data;
+      if(it.cat){p.cat=it.cat;p._catManual=true;}else{delete p.cat;delete p._catManual;}
+      if(it.cartao){p.cartao=it.cartao;p._cartaoManual=true;}else{delete p.cartao;delete p._cartaoManual;}
+      if(it.recorrente)p.recorrente=true;else delete p.recorrente;
+      let valorTxt='';
+      if(Math.abs(it.val-antes.val)>0.004&&antes.val>0&&+p.val>0){
+        const novo=+((+p.val)*it.val/antes.val).toFixed(2);
+        if(confirm(`Você mudou o valor de ${fmt(antes.val)} para ${fmt(it.val)}.\n\nAjustar a parte ${outra==='Raíssa'?'da Raíssa':'do Márcio'} de ${fmt(p.val)} para ${fmt(novo)} (mesma proporção)?\n\nCancelar = manter ${fmt(p.val)}.`)){p.val=novo;valorTxt=` (valor ${fmt(novo)})`;}
+      }
+      const id=it._div||p._div||novoIdDivisao();it._div=id;p._div=id;
+      const nP=propagarItemEditado(parc.key,descAntigaP,p);
+      const msgP=`💜 Parte ${outra==='Raíssa'?'da Raíssa':'do Márcio'} atualizada também${valorTxt}`+(nP?`, inclusive em ${plural(nP,'mês seguinte','meses seguintes')}`:'')+'.';
+      aviso=(aviso&&aviso!=='SEM'?aviso+' ':'')+msgP;
     }
   }
   editState={key:null,idx:null};save();renderAll();
@@ -3114,8 +3156,9 @@ function addGasto(){
     const keyM=tipo==='nu'?'mnu':'mc6';
     const keyR=tipo==='nu'?'rnu':'rc6';
 
-    const itemM={desc:desc+sufixo,val:parseFloat(valM.toFixed(2)),data};
-    const itemR={desc:desc+sufixo,val:parseFloat(valR.toFixed(2)),data};
+    const idDiv=novoIdDivisao();
+    const itemM={desc:desc+sufixo,val:parseFloat(valM.toFixed(2)),data,_div:idDiv};
+    const itemR={desc:desc+sufixo,val:parseFloat(valR.toFixed(2)),data,_div:idDiv};
     if(cat){itemM.cat=cat;itemM._catManual=true;itemR.cat=cat;itemR._catManual=true;}
     if(cartao){itemM.cartao=cartao;itemR.cartao=cartao;}
     if(recorrente){itemM.recorrente=true;itemR.recorrente=true;}
@@ -4051,7 +4094,7 @@ function impAdicionar(){
     const base={desc:toCapitalize(r.desc)+(r.parc?` ${r.parc.n}-${r.parc.t}`:''),data:r.data};
     const cat=_catDoBanco(r.catBanco,r.desc);if(cat){base.cat=cat;base._catManual=true;}
     if(r.forma)base.cartao=r.forma;else if(r.final&&cartoesBanco.includes(r.final))base.cartao=r.final;
-    const p=IMP.pessoa[ri];
+    const p=IMP.pessoa[ri];if(p==='D')base._div=novoIdDivisao();
     const partes=p==='D'?[[K.M,+(r.valor-impParteR(ri)).toFixed(2)],[K.R,impParteR(ri)]]:[[p==='R'?K.R:K.M,+r.valor.toFixed(2)]];
     partes.filter(([,v])=>v>0).forEach(([key,val])=>{
       const item={...base,val};(m[key]||(m[key]=[])).push(item);conf[confItemKey(key,item)]='ok';
