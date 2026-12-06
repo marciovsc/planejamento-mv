@@ -473,6 +473,8 @@ button{transition:transform .12s,filter .15s}
 .btn-submit:hover{filter:brightness(1.08)}
 .list-card,.chart-card,.form-card,.fatura-card,.conf-bank-block,.month-mgr,.mcard{border-color:rgba(var(--ink-rgb),.07)}
 .fatura-card{transition:transform .2s}
+.div-total{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--text)}
+.div-total .bchip{padding:5px 10px;font-size:11px}
 .imp-cta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--radius);border:1px solid var(--nu);background:var(--nu-bg);color:var(--text);cursor:pointer;font-family:inherit}
 .imp-cta-ic{font-size:24px}
 .imp-cta b{display:block;font-size:14px}
@@ -2226,16 +2228,18 @@ function renderAdd(){
           </div>
           <div class="divisao-box" id="divisao-box">
             <div class="divisao-title">✂️ Valores divididos · mesmo cartão</div>
+            <div class="div-total"><span id="divisao-total">Digite o valor da parcela acima</span><button type="button" class="bchip" onclick="divisaoMeioAMeio()">½ Meio a meio</button></div>
             <div class="row2">
               <div class="fg" style="margin-bottom:8px">
                 <label class="flabel" style="color:var(--accent-txt)">👤 Valor Márcio (R$)</label>
-                <input type="number" id="f-val-m" placeholder="0,00" step="0.01" oninput="calcDivisaoRaissa()">
+                <input type="number" id="f-val-m" placeholder="0,00" step="0.01" inputmode="decimal" oninput="completarDivisao('m')">
               </div>
               <div class="fg" style="margin-bottom:8px">
                 <label class="flabel" style="color:var(--rai-soft)">💜 Valor Raíssa (R$)</label>
-                <input type="number" id="f-val-r" placeholder="0,00" step="0.01">
+                <input type="number" id="f-val-r" placeholder="0,00" step="0.01" inputmode="decimal" oninput="completarDivisao('r')">
               </div>
             </div>
+            <div class="sim-hint" style="margin:0 0 6px;text-align:center">Digite uma das partes: a outra se completa com o resto.</div>
             <div id="divisao-preview" style="font-size:11px;color:var(--text3);text-align:center;margin-top:4px"></div>
           </div>
         </div>
@@ -2314,18 +2318,37 @@ function toggleDivisaoAtiva(){
   const btn=document.getElementById('btn-dividir');
   if(box){if(window._divisaoAtiva){box.classList.add('active');}else{box.classList.remove('active');}}
   if(btn){btn.style.background=window._divisaoAtiva?'#4c1d95':'var(--surface2)';btn.style.color=window._divisaoAtiva?'#c4b5fd':'var(--text2)';btn.style.borderColor=window._divisaoAtiva?'#7c3aed':'var(--border)';btn.textContent=window._divisaoAtiva?'Ativado ✓':'Ativar';}
-  if(window._divisaoAtiva)atualizaDivisao();
+  if(window._divisaoAtiva){
+    // começa vazio: o Márcio diz quanto fica para cada um
+    const elM=document.getElementById('f-val-m'),elR=document.getElementById('f-val-r');
+    if(elM)elM.value='';if(elR)elR.value='';window._divUltimo=null;
+    atualizaDivisao();setTimeout(()=>{if(elM)elM.focus();},50);
+  }
 }
 
+// Divisão: o Márcio digita uma das partes e a outra se completa com o resto do valor da parcela.
+function _divTotal(){return parseFloat(document.getElementById('f-val')?.value)||0;}
 function atualizaDivisao(){
   if(!window._divisaoAtiva)return;
-  const val=parseFloat(document.getElementById('f-val')?.value)||0;
-  const metade=parseFloat((val/2).toFixed(2));
-  const elM=document.getElementById('f-val-m');
-  const elR=document.getElementById('f-val-r');
-  if(elM) elM.value=metade;
-  if(elR) elR.value=metade;
+  const tot=_divTotal(),el=document.getElementById('divisao-total');
+  if(el)el.textContent=tot>0?`Total da parcela: ${fmt(tot)}`:'Digite o valor da parcela acima';
+  // se o total mudar, mantém a última parte digitada e recalcula a outra
+  if(window._divUltimo)completarDivisao(window._divUltimo,true);
   atualizaPreviewDivisao();
+}
+function completarDivisao(quem,semMarcar){
+  if(!semMarcar)window._divUltimo=quem;
+  const tot=_divTotal();const elM=document.getElementById('f-val-m'),elR=document.getElementById('f-val-r');
+  if(!elM||!elR)return;
+  const src=quem==='m'?elM:elR,dst=quem==='m'?elR:elM;
+  if(tot>0&&src.value!==''){const v=parseFloat(src.value)||0;dst.value=v<=tot?(+(tot-v).toFixed(2)):'';}
+  atualizaPreviewDivisao();
+}
+function divisaoMeioAMeio(){
+  const tot=_divTotal();if(!(tot>0)){avisoPropagacao('Digite primeiro o valor da parcela.');return;}
+  const m=+(Math.ceil(tot*100/2)/100).toFixed(2);
+  document.getElementById('f-val-m').value=m;document.getElementById('f-val-r').value=+(tot-m).toFixed(2);
+  window._divUltimo='m';atualizaPreviewDivisao();
 }
 
 function calcDivisaoRaissa(){
@@ -2340,7 +2363,10 @@ function atualizaPreviewDivisao(){
   if(!prev)return;
   if(valM>0||valR>0){
     const sufixo=pTotal>1?` (${pTotal}x cada)`:'';
-    prev.textContent=`👤 Márcio: ${fmt(valM)}${sufixo} · 💜 Raíssa: ${fmt(valR)}${sufixo}`;
+    const soma=valM+valR,pc=v=>soma>0?` (${Math.round(v/soma*100)}%)`:'';
+    const tot=_divTotal(),erro=tot>0&&Math.abs(soma-tot)>0.009;
+    prev.innerHTML=`👤 Márcio: <b>${fmt(valM)}</b>${pc(valM)}${sufixo} · 💜 Raíssa: <b>${fmt(valR)}</b>${pc(valR)}${sufixo}`+
+      (erro?`<div style="color:var(--neg);margin-top:4px">⚠️ A soma (${fmt(soma)}) é diferente do total (${fmt(tot)})</div>`:'');
   }else{prev.textContent='';}
 }
 
@@ -3166,6 +3192,7 @@ function addGasto(){
     const valM=parseFloat(document.getElementById('f-val-m')?.value)||0;
     const valR=parseFloat(document.getElementById('f-val-r')?.value)||0;
     if(valM<=0||valR<=0){alert('Informe os valores de Márcio e Raíssa para dividir!');return;}
+    if(Math.abs(valM+valR-valTotal)>0.009&&!confirm(`A soma das partes (${fmt(valM+valR)}) é diferente do valor da parcela (${fmt(valTotal)}).\n\nLançar assim mesmo?`))return;
 
     const keyM=tipo==='nu'?'mnu':'mc6';
     const keyR=tipo==='nu'?'rnu':'rc6';
