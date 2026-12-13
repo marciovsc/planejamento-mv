@@ -475,6 +475,37 @@ button{transition:transform .12s,filter .15s}
 .fatura-card{transition:transform .2s}
 .div-total{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--text)}
 .div-total .bchip{padding:5px 10px;font-size:11px}
+.cmp-totais{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
+.cmp-totais>div{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:8px 10px;min-width:0}
+.cmp-totais>div.ok{background:var(--ok-bg)}.cmp-totais>div.warn{border-color:var(--warn)}
+.cmp-totais span{display:block;font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmp-totais b{display:block;font-size:14px;color:var(--text);margin-top:2px;white-space:nowrap}
+.cmp-totais .warn b{color:var(--warn)}
+.cmp-cont{font-size:12px;color:var(--text2);margin-top:10px}
+.cmp-filtros{margin-bottom:10px}
+.cmp-card{overflow:hidden}
+.cmp-cab{display:grid;grid-template-columns:1fr 1fr;position:sticky;top:0;z-index:2;background:var(--surface2);border-bottom:1px solid var(--border);font-size:10px;font-weight:800;letter-spacing:.8px;color:var(--text3)}
+.cmp-cab>div{padding:8px 12px}.cmp-cab>div+div{border-left:1px solid var(--border)}
+.cmp-row{border-bottom:1px solid var(--border);border-left:4px solid transparent}
+.cmp-row.div{border-left-color:var(--warn)}.cmp-row.falta{border-left-color:var(--nu)}.cmp-row.soapp{border-left-color:var(--neg)}.cmp-row.ok{border-left-color:var(--pos)}
+.cmp-st{font-size:11px;font-weight:700;color:var(--text2);padding:8px 12px 0}
+.cmp-row.div .cmp-st{color:var(--warn)}.cmp-row.falta .cmp-st{color:var(--accent-txt)}.cmp-row.soapp .cmp-st{color:var(--neg)}.cmp-row.ok .cmp-st{color:var(--pos)}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr}
+.cmp-col{padding:6px 12px 10px;min-width:0}.cmp-col+.cmp-col{border-left:1px dashed var(--border)}
+.cmp-desc{font-size:12.5px;font-weight:600;color:var(--text);word-break:break-word;line-height:1.3}
+.cmp-meta{font-size:10.5px;color:var(--text3);margin-top:2px}
+.cmp-val{font-size:13px;font-weight:800;color:var(--text);margin-top:3px}
+.cmp-sep{height:1px;background:var(--border);margin:6px 0}
+.cmp-vazio{font-size:11px;color:var(--text3);font-style:italic;padding-top:4px}
+.cmp-acoes{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+.cmp-acoes .bchip{padding:5px 10px;font-size:11px}
+.cmp-btn{padding:6px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.cmp-btn.pri{background:var(--nu);border-color:var(--nu);color:#fff}
+.cmp-btn.neg{color:var(--neg);border-color:var(--neg)}
+.cmp-edit{padding:0 12px 12px;display:flex;flex-direction:column;gap:6px}
+.cmp-edit input{padding:8px 10px;font-size:14px!important}
+.cmp-edit .row2{gap:6px}
+.cmp-edit-hint{font-size:10.5px;color:var(--text3)}
 .imp-cta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--radius);border:1px solid var(--nu);background:var(--nu-bg);color:var(--text);cursor:pointer;font-family:inherit}
 .imp-cta-ic{font-size:24px}
 .imp-cta b{display:block;font-size:14px}
@@ -1761,20 +1792,18 @@ function propagarItemEditado(key,descAntiga,it){
   return 0;
 }
 
-function saveEdit(){
-  const desc=document.getElementById('ei-desc').value.trim();
-  const val=parseFloat(document.getElementById('ei-val').value);
-  const data=document.getElementById('ei-date').value.trim();
-  const cat=document.getElementById('ei-cat')?.value||'';
-  const cartao=document.getElementById('ei-cartao')?.value||'';
-  if(!desc||isNaN(val))return;
-  const key=editState.key;
-  const it=M()[key][editState.idx];
+// Aplica a edição de um lançamento do mês aberto com todas as regras do app (meses seguintes,
+// parcelas, recorrentes e a outra parte de uma compra dividida). Usada pela edição normal e pela conferência.
+// opts.semParceiro: não mexe na parte da outra pessoa (quando as duas partes já estão sendo editadas).
+function aplicarEdicao(key,idx,novo,opts){
+  opts=opts||{};
+  const {desc,val,data,cat,cartao}=novo;
+  const it=M()[key][idx];
   const antes={desc:it.desc,rec:!!it.recorrente,val:+it.val||0};
   it.desc=desc;it.val=val;it.data=data;
   if(cat){it.cat=cat;it._catManual=true;}else{delete it.cat;delete it._catManual;}
   if(cartao){it.cartao=cartao;it._cartaoManual=true;}else{delete it.cartao;delete it._cartaoManual;}
-  if(key!=='fix'){if(window._editRec)it.recorrente=true;else delete it.recorrente;}
+  if(key!=='fix'){if(novo.recorrente)it.recorrente=true;else delete it.recorrente;}
   let aviso='';
   const temSeguintes=G.current<G.months.length-1;
   if(key!=='fix'&&it.recorrente&&!isParcelado(it)){
@@ -1795,7 +1824,7 @@ function saveEdit(){
     }
   }
   // Compra dividida: a parte da outra pessoa acompanha a edição
-  const parc=parceiroDivisao(key,it,antes.desc);
+  const parc=opts.semParceiro?null:parceiroDivisao(key,it,antes.desc);
   if(parc){
     const outra=parc.key[0]==='r'?'Raíssa':'Márcio';
     const ok=parc.ligado||confirm(`"${descDisplay(antes.desc)}" também está lançado para ${outra === 'Raíssa' ? 'a Raíssa' : 'o Márcio'} (${fmt(parc.it.val)}).\n\nÉ a mesma compra dividida? OK = atualizar a parte ${outra === 'Raíssa' ? 'dela' : 'dele'} também.`);
@@ -1816,9 +1845,23 @@ function saveEdit(){
       aviso=(aviso&&aviso!=='SEM'?aviso+' ':'')+msgP;
     }
   }
-  editState={key:null,idx:null};save();renderAll();
+  return aviso;
+}
+function mostrarAvisoEdicao(key,aviso){
   if(aviso==='SEM')avisoSemMesesSeguintes(key==='entradas'?'Entrada recorrente':'Recorrente');
   else if(aviso)avisoPropagacao(aviso);
+}
+function saveEdit(){
+  const desc=document.getElementById('ei-desc').value.trim();
+  const val=parseFloat(document.getElementById('ei-val').value);
+  const data=document.getElementById('ei-date').value.trim();
+  const cat=document.getElementById('ei-cat')?.value||'';
+  const cartao=document.getElementById('ei-cartao')?.value||'';
+  if(!desc||isNaN(val))return;
+  const key=editState.key;
+  const aviso=aplicarEdicao(key,editState.idx,{desc,val,data,cat,cartao,recorrente:!!window._editRec});
+  editState={key:null,idx:null};save();renderAll();
+  mostrarAvisoEdicao(key,aviso);
 }
 function cancelEdit(){editState={key:null,idx:null};renderAll();}
 function confirmDel(key,idx){
@@ -4124,12 +4167,12 @@ function impMarcarConferencia(){
   avisoPropagacao(`✅ Conferência de ${m.name}: ${plural(IMP.res.ok.length,'compra conferida','compras conferidas')}`+(IMP.res.div.length?` e ${plural(IMP.res.div.length,'divergência marcada','divergências marcadas')}`:'')+'.');
 }
 function impParteR(ri){const r=IMP.compras[ri];const v=IMP.parteR[ri];return v!=null&&isFinite(v)?Math.min(r.valor,Math.max(0,v)):+(r.valor/2).toFixed(2);}
-function impAdicionar(){
+function impAdicionar(lista){
   const m=G.months[IMP.mesIdx];
-  const sel=IMP.res.falta.filter(x=>IMP.marcados[x.ri]);
-  if(!sel.length){avisoPropagacao('Selecione ao menos um lançamento para adicionar.');return;}
+  const sel=lista?IMP.res.falta.filter(x=>lista.includes(x.ri)):IMP.res.falta;
+  if(!sel.length){avisoPropagacao('Nada para adicionar.');return;}
   const total=sel.reduce((t,x)=>t+x.r.valor,0);
-  if(!confirm(`Adicionar ${plural(sel.length,'compra','compras')} (${fmt(total)}) em ${m.name}?\n\nParcelas também vão para os meses seguintes que já existem.`))return;
+  if(!lista&&!confirm(`Adicionar ${plural(sel.length,'compra','compras')} (${fmt(total)}) em ${m.name}?\n\nParcelas também vão para os meses seguintes que já existem.`))return;
   const K=impKeys(),cartoesBanco=getCartoes(IMP.banco).map(c=>c.digitos);const conf=Object.assign({},m.conf||{});let parcs=0;
   sel.forEach(({r,ri})=>{
     const base={desc:toCapitalize(r.desc)+(r.parc?` ${r.parc.n}-${r.parc.t}`:''),data:r.data};
@@ -4143,7 +4186,7 @@ function impAdicionar(){
     });
   });
   m.conf=conf;save();calcularImportacao();renderImportar();
-  avisoPropagacao(`✅ ${plural(sel.length,'compra adicionada','compras adicionadas')} em ${m.name} e marcadas como conferidas`+(parcs?'. Parcelas levadas para os meses seguintes.':'.'));
+  avisoPropagacao(`✅ ${plural(sel.length,'compra adicionada','compras adicionadas')} em ${m.name} e ${sel.length===1?'marcada como conferida':'marcadas como conferidas'}`+(parcs?'. Parcelas levadas para os meses seguintes.':'.'));
 }
 function renderImportar(){
   const el=document.getElementById('tab-importar');if(!el)return;
@@ -4162,58 +4205,122 @@ function renderImportar(){
       </div></div>`;
     return;
   }
-  const m=G.months[IMP.mesIdx],R=IMP.res;
+  // ---- Conferência lado a lado: fatura × app, com ações na própria linha ----
+  calcularImportacao();
+  const m=G.months[IMP.mesIdx],R=IMP.res,K=impKeys(),bancoNome=IMP.banco==='nu'?'Nubank':'C6';
+  if(!IMP.manter)IMP.manter=new Set();
+  if(!IMP.filtro)IMP.filtro='pend';
+  const soApp=R.soApp.filter(a=>!IMP.manter.has(a.it));
   const totF=IMP.compras.reduce((t,r)=>t+r.valor,0);
-  const sumR=l=>l.reduce((t,x)=>t+x.r.valor,0);
-  const K=impKeys(),bancoNome=IMP.banco==='nu'?'Nubank':'C6';
+  const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0);
+  const dif=+(totF-totA).toFixed(2);
   const quem=a=>a.key===K.R?'💜 Raíssa':a.key==='fix'?'🏠 Fixo':'👤 Márcio';
-  const noApp=as=>as.length>1?`➗ Dividido: ${as.map(a=>quem(a)+' '+fmt(a.it.val)).join(' + ')}`:`${quem(as[0])} · ${escHtml(descDisplay(as[0].it.desc))}${as[0].it.val!==undefined?' · '+fmt(as[0].it.val):''}`;
-  const linhaR=(r,extra)=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}${r.parc?` <span class="busca-parc">${r.parc.n}/${r.parc.t}</span>`:''}</div><div class="busca-meta">${escHtml(r.data)}${r.final?' · final '+escHtml(r.final):''}</div>${extra||''}</div><div class="imp-val">${fmt(r.valor)}</div></div>`;
+  const parcA=it=>{const p=String(it.desc||'').match(/(\d+)-(\d+)\s*$/);return p?`<span class="busca-parc">${p[1]}/${p[2]}</span>`:'';};
+  const ladoF=r=>`<div class="cmp-desc">${escHtml(r.desc)} ${r.parc?`<span class="busca-parc">${r.parc.n}/${r.parc.t}</span>`:''}</div><div class="cmp-meta">${escHtml(r.data)}${r.final?' · '+escHtml(r.final):''}</div><div class="cmp-val">${fmt(r.valor)}</div>`;
+  const ladoA=as=>as.map(a=>`<div class="cmp-desc">${escHtml(descDisplay(a.it.desc))} ${parcA(a.it)}</div><div class="cmp-meta">${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}</div><div class="cmp-val">${fmt(a.it.val)}</div>`).join('<div class="cmp-sep"></div>');
+  const vazio=t=>`<div class="cmp-vazio">${t}</div>`;
+  const ref=a=>`'${a.key}',${a.idx}`;
+  const formEd=a=>IMP.editando===a.key+':'+a.idx?`<div class="cmp-edit">
+      <input id="imp-e-desc" value="${escHtml(a.it.desc)}" placeholder="Descrição">
+      <div class="row2"><input id="imp-e-val" type="number" step="0.01" inputmode="decimal" value="${a.it.val}"><input id="imp-e-data" value="${escHtml(a.it.data||'')}" placeholder="dd/mm"></div>
+      <div class="cmp-edit-hint">Parcela vai no fim da descrição: "Loja 3-6" = 3 de 6</div>
+      <div class="key-actions"><button class="btn-cancel" onclick="IMP.editando=null;renderImportar()">Cancelar</button><button class="btn-ok" onclick="impSalvarEdicao(${ref(a)})">Salvar</button></div></div>`:'';
+  const bEd=a=>`<button class="cmp-btn" onclick="IMP.editando='${a.key}:${a.idx}';renderImportar()">✏️ Editar${R.div.some(x=>x.as.length>1&&x.as.includes(a))?' ('+quem(a).split(' ')[1]+')':''}</button>`;
+  const linha=(cls,st,esq,dir,acoes,extra)=>`<div class="cmp-row ${cls}"><div class="cmp-st">${st}</div><div class="cmp-grid"><div class="cmp-col">${esq}</div><div class="cmp-col">${dir}</div></div>${acoes?`<div class="cmp-acoes">${acoes}</div>`:''}${extra||''}</div>`;
+
+  const linhasDiv=R.div.map((x,i)=>{
+    const v=x.as.reduce((t,a)=>t+(+a.it.val||0),0),d=+(x.r.valor-v).toFixed(2);const mot=[];
+    if(x.parcApp)mot.push(`parcela ${x.parcApp.n}/${x.parcApp.t} no app × ${x.r.parc.n}/${x.r.parc.t} na fatura`);
+    if(Math.abs(d)>=0.005)mot.push(`valor ${d>0?'+':''}${fmt(d)} na fatura`);
+    const ac=(Math.abs(d)>=0.005?`<button class="cmp-btn pri" onclick="impUsarValor(${i})">Usar valor da fatura</button>`:'')+
+      (x.parcApp?`<button class="cmp-btn pri" onclick="impCorrigirParcela(${i})">Corrigir parcela p/ ${x.r.parc.n}/${x.r.parc.t}</button>`:'')+x.as.map(bEd).join('');
+    return linha('div','⚠️ '+mot.join(' · '),ladoF(x.r),ladoA(x.as),ac,x.as.map(formEd).join(''));
+  });
+  const linhasFalta=R.falta.map(({r,ri})=>{const p=IMP.pessoa[ri];
+    const ac=`<button class="bchip${p==='M'?' on':''}" onclick="IMP.pessoa[${ri}]='M';renderImportar()">👤 Márcio</button><button class="bchip${p==='R'?' on':''}" onclick="IMP.pessoa[${ri}]='R';renderImportar()">💜 Raíssa</button><button class="bchip${p==='D'?' on':''}" onclick="IMP.pessoa[${ri}]='D';renderImportar()">➗ Dividir</button><button class="cmp-btn pri" onclick="impAdicionarUm(${ri})">➕ Adicionar</button>`;
+    const div=p==='D'?`<div class="imp-div" style="padding:0 12px 10px">Parte da Raíssa: <input type="number" step="0.01" min="0" value="${impParteR(ri)}" onchange="IMP.parteR[${ri}]=parseFloat(this.value);renderImportar()"> <span>Márcio: ${fmt(r.valor-impParteR(ri))}</span></div>`:'';
+    return linha('falta','➕ Falta no app',ladoF(r),vazio('não lançado'),ac,div);
+  });
+  const linhasSoApp=soApp.map(a=>linha('soapp','❓ Só no app',vazio('não está na fatura'),ladoA([a]),
+    `${bEd(a)}<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover</button><button class="cmp-btn" onclick="impManter(${ref(a)})">Manter</button>`,formEd(a)));
+  const linhasOk=R.ok.map(x=>linha('ok','✅ Bate'+(x.soValor?' · só pelo valor, confira':'')+(x.as.length>1?' · dividida':''),ladoF(x.r),ladoA(x.as),''));
+
+  const f=IMP.filtro;
+  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...linhasOk]:[...linhasDiv,...linhasFalta,...linhasSoApp];
+  const pend=linhasDiv.length+linhasFalta.length+linhasSoApp.length;
+  const chip=(v,rot)=>`<button class="bchip${f===v?' on':''}" onclick="IMP.filtro='${v}';IMP.editando=null;renderImportar()">${rot}</button>`;
   const opts=G.months.map((mo,i)=>`<option value="${i}"${i===IMP.mesIdx?' selected':''}>${escHtml(mo.name)}</option>`).join('');
-  el.innerHTML=`<div><div class="page-title">📥 Importar fatura</div>
+  el.innerHTML=`<div><div class="page-title">📥 Conferir fatura</div>
     <div class="form-card">
       <div class="imp-head"><div><b>${bancoNome}</b> · ${escHtml(IMP.arquivo)}</div>${IMP.venc?`<div class="busca-meta">Fatura que vence em ${IMP.venc}</div>`:''}</div>
       <label class="flabel" style="margin-top:12px">Conferir com os lançamentos de</label>
-      <select onchange="IMP.mesIdx=+this.value;calcularImportacao();renderImportar()">${opts}</select>
-      <div class="imp-resumo">
-        <div><span>Total da fatura</span><b>${fmt(totF)}</b><small>${plural(IMP.compras.length,'compra','compras')}</small></div>
-        <div class="ok"><span>✅ Batem</span><b>${R.ok.length}</b><small>${fmt(sumR(R.ok))}</small></div>
-        <div class="${R.div.length?'warn':''}"><span>⚠️ Diferenças</span><b>${R.div.length}</b><small>${fmt(sumR(R.div))}</small></div>
-        <div class="${R.falta.length?'warn':''}"><span>➕ Faltam no app</span><b>${R.falta.length}</b><small>${fmt(sumR(R.falta))}</small></div>
+      <select onchange="IMP.mesIdx=+this.value;IMP.editando=null;renderImportar()">${opts}</select>
+      <div class="cmp-totais">
+        <div><span>Fatura</span><b>${fmt(totF)}</b></div>
+        <div><span>No app (${bancoNome})</span><b>${fmt(totA)}</b></div>
+        <div class="${Math.abs(dif)<0.005?'ok':'warn'}"><span>Diferença</span><b>${Math.abs(dif)<0.005?'✓ R$ 0,00':(dif>0?'+':'')+fmt(dif)}</b></div>
       </div>
+      <div class="cmp-cont">${pend?`<b>${plural(pend,'pendência','pendências')}</b> · `:'<b>✓ Tudo conferido</b> · '}✅ ${R.ok.length} batem</div>
       ${(R.ok.length||R.div.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
     </div>
-
-    ${R.falta.length?`<div class="list-card"><div class="list-head"><div class="list-title">➕ Faltam no app</div><span class="busca-sub">${fmt(sumR(R.falta))}</span></div>
-      ${R.falta.map(({r,ri})=>{const p=IMP.pessoa[ri];return `<div class="imp-row"><input type="checkbox" class="imp-chk" ${IMP.marcados[ri]?'checked':''} onchange="IMP.marcados[${ri}]=this.checked">
-        <div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}${r.parc?` <span class="busca-parc">${r.parc.n}/${r.parc.t}</span>`:''}</div>
-        <div class="busca-meta">${escHtml(r.data)}${r.final?' · final '+escHtml(r.final):''}${r.catBanco?' · '+escHtml(r.catBanco):''}</div>
-        <div class="imp-pessoa"><button class="bchip${p==='M'?' on':''}" onclick="IMP.pessoa[${ri}]='M';renderImportar()">👤 Márcio</button><button class="bchip${p==='R'?' on':''}" onclick="IMP.pessoa[${ri}]='R';renderImportar()">💜 Raíssa</button><button class="bchip${p==='D'?' on':''}" onclick="IMP.pessoa[${ri}]='D';renderImportar()">➗ Dividir</button></div>
-        ${p==='D'?`<div class="imp-div">Parte da Raíssa: <input type="number" step="0.01" min="0" value="${impParteR(ri)}" onchange="IMP.parteR[${ri}]=parseFloat(this.value);renderImportar()"> <span>Márcio: ${fmt(r.valor-impParteR(ri))}</span></div>`:''}</div>
-        <div class="imp-val">${fmt(r.valor)}</div></div>`;}).join('')}
-      <div style="padding:12px 16px"><button class="btn-submit" onclick="impAdicionar()">Adicionar selecionados</button></div></div>`:''}
-
-    ${R.div.length?`<div class="list-card"><div class="list-head"><div class="list-title">⚠️ Diferenças</div><span class="busca-sub">${(()=>{const t=+R.div.reduce((s,x)=>s+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0).toFixed(2);return Math.abs(t)<0.005?'':`${t>0?'+':''}${fmt(t)} na fatura`;})()}</span></div>
-      ${R.div.map(x=>{const v=x.as.reduce((t,a)=>t+(+a.it.val||0),0);const d=+(x.r.valor-v).toFixed(2);
-        const motivos=[];
-        if(x.parcApp)motivos.push(`parcela no app <b>${x.parcApp.n}/${x.parcApp.t}</b>, na fatura <b>${x.r.parc.n}/${x.r.parc.t}</b>`);
-        if(Math.abs(d)>=0.005)motivos.push(`valor ${Math.abs(d)<=0.05?'com diferença de centavos':'diferente'}: <b class="${d>0?'neg':'pos'}">${d>0?'+':''}${fmt(d)}</b> na fatura`);
-        return linhaR(x.r,`<div class="imp-cmp">No app: ${noApp(x.as)}</div><div class="imp-motivo">${motivos.join(' · ')}</div>`);}).join('')}
-      <div class="sim-hint" style="margin:0;padding:10px 16px 14px">Corrija no app o que estiver errado (✏️ no lançamento). A soma das diferenças de valor explica a diferença entre o total do app e o da fatura.</div></div>`:''}
-
-    ${R.soApp.length?`<div class="list-card"><div class="list-head"><div class="list-title">❓ No app, mas não na fatura</div></div>
-      ${R.soApp.map(a=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(descDisplay(a.it.desc))}</div><div class="busca-meta">${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}</div></div><div class="imp-val">${fmt(a.it.val)}</div></div>`).join('')}
-      <div class="sim-hint" style="margin:0;padding:10px 16px 14px">Pode ser lançamento no mês errado, compra que ainda não entrou na fatura ou algo lançado a mais.</div></div>`:''}
-
-    ${R.ok.length?`<details class="list-card imp-det"><summary class="list-head"><div class="list-title">✅ Batem (${R.ok.length})</div><span class="busca-sub">${fmt(sumR(R.ok))}</span></summary>
-      ${R.ok.map(x=>linhaR(x.r,`<div class="imp-cmp">${noApp(x.as)}${x.soValor?' · <i>bateu só pelo valor, confira</i>':''}</div>`)).join('')}</details>`:''}
-
-    ${IMP.creditos.length?`<div class="list-card"><div class="list-head"><div class="list-title">💳 Pagamentos e créditos (não entram)</div></div>
-      ${IMP.creditos.map(r=>linhaR(r)).join('')}</div>`:''}
-
+    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${chip('tudo','Tudo')}</div>
+    <div class="list-card cmp-card">
+      <div class="cmp-cab"><div>FATURA</div><div>NO APP</div></div>
+      ${lista.join('')||`<div class="empty">${f==='pend'?'🎉 Nenhuma pendência. A fatura bate com o app.':'Nada aqui.'}</div>`}
+    </div>
+    ${linhasFalta.length>1&&(f==='pend'||f==='falta'||f==='tudo')?`<button class="btn-submit" style="margin-bottom:12px" onclick="impAdicionar()">➕ Adicionar todas que faltam (${linhasFalta.length})</button>`:''}
+    ${IMP.creditos.length?`<details class="list-card imp-det"><summary class="list-head"><div class="list-title">💳 Pagamentos e créditos (não entram)</div></summary>
+      ${IMP.creditos.map(r=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}</div><div class="busca-meta">${escHtml(r.data)}</div></div><div class="imp-val">${fmt(r.valor)}</div></div>`).join('')}</details>`:''}
     <div style="display:flex;gap:8px;margin-bottom:12px">${input('📂 Outro arquivo','btn-cancel imp-file2')}<button class="btn-cancel" style="flex:1;padding:12px" onclick="IMP=null;renderImportar()">Fechar</button></div>
   </div>`;
 }
+// Ações da conferência lado a lado. Rodam com o mês da fatura como mês aberto, para valerem as regras normais.
+function impComMes(fn){
+  const cur=G.current;G.current=IMP.mesIdx;let r;
+  try{r=fn();}finally{G.current=cur;}
+  IMP.editando=null;save();renderImportar();updateLabel();return r;
+}
+const _camposItem=it=>({desc:it.desc,val:+it.val,data:it.data||'',cat:it.cat||'',cartao:it.cartao||'',recorrente:!!it.recorrente});
+function impSalvarEdicao(key,idx){
+  const desc=(document.getElementById('imp-e-desc').value||'').trim(),val=parseFloat(document.getElementById('imp-e-val').value),data=(document.getElementById('imp-e-data').value||'').trim();
+  if(!desc||isNaN(val))return;
+  const aviso=impComMes(()=>aplicarEdicao(key,idx,{..._camposItem(G.months[IMP.mesIdx][key][idx]),desc,val,data}));
+  mostrarAvisoEdicao(key,aviso);
+}
+function impUsarValor(i){
+  const x=IMP.res.div[i];const alvo=x.r.valor;
+  const aviso=impComMes(()=>{
+    if(x.as.length===1){const a=x.as[0];return aplicarEdicao(a.key,a.idx,{..._camposItem(a.it),val:alvo});}
+    // compra dividida: mantém a proporção entre as partes
+    const soma=x.as.reduce((t,a)=>t+(+a.it.val||0),0)||1;let resto=alvo;const msgs=[];
+    x.as.forEach((a,k)=>{const v=k===x.as.length-1?+resto.toFixed(2):+((+a.it.val||0)*alvo/soma).toFixed(2);resto-=v;
+      msgs.push(aplicarEdicao(a.key,a.idx,{..._camposItem(a.it),val:v},{semParceiro:true}));});
+    return msgs.find(s=>s&&s!=='SEM')||`✅ Valores ajustados: ${x.as.map(a=>fmt(a.it.val)).join(' + ')}`;
+  });
+  avisoPropagacao(aviso&&aviso!=='SEM'?aviso:`✅ Valor ajustado para ${fmt(alvo)}.`);
+}
+function impCorrigirParcela(i){
+  const x=IMP.res.div[i];const p=x.r.parc;let mudados=0;
+  impComMes(()=>x.as.forEach(a=>{
+    const base=descDisplay(a.it.desc).trim();
+    const om=String(a.it.desc).match(/(\d+)-(\d+)\s*$/);const old=om?{n:+om[1],t:+om[2]}:null;
+    // renumera as parcelas dos meses seguintes na mesma sequência (ex.: 5/6 em dezembro vira 4/6)
+    if(old)for(let j=IMP.mesIdx+1;j<G.months.length;j++){
+      const k=j-IMP.mesIdx,lst=G.months[j][a.key]||(G.months[j][a.key]=[]);
+      const oldN=old.n+k,newN=p.n+k,novaDesc=`${base} ${newN}-${p.t}`;
+      const achado=oldN<=old.t?lst.find(it=>it.desc===`${base} ${oldN}-${old.t}`):null;
+      if(newN<=p.t){
+        if(achado){achado.desc=novaDesc;mudados++;}
+        else if(!lst.some(it=>it.desc===novaDesc)){const c={...a.it,desc:novaDesc};delete c.pago;lst.push(c);mudados++;}
+      }else if(achado){lst.splice(lst.indexOf(achado),1);mudados++;}
+    }
+    aplicarEdicao(a.key,a.idx,{..._camposItem(a.it),desc:`${base} ${p.n}-${p.t}`},{semParceiro:x.as.length>1});
+  }));
+  avisoPropagacao(`✅ Parcela corrigida para ${p.n}/${p.t}`+(mudados?` e renumerada nos meses seguintes.`:'.'));
+}
+function impRemover(key,idx){impComMes(()=>delItem(key,idx));}
+function impManter(key,idx){IMP.manter.add(G.months[IMP.mesIdx][key][idx]);renderImportar();}
+function impAdicionarUm(ri){impAdicionar([ri]);}
 
 // -- BUSCA GLOBAL (todos os meses) --
 // Só lê os dados: não altera nada nem salva na nuvem.
