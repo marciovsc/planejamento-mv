@@ -103,6 +103,12 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
   O cartão usado não decide quem pagou; para lançamentos novos a pessoa sugerida vem do nome no cartão e de
   `FINAL_PESSOA_PADRAO` (1507 → Márcio, 8861 → Raíssa), e dá para trocar ou dividir na lista. Valores negativos
   (pagamentos/estornos) não entram. Nada é gravado até tocar em "Marcar conferência" ou "Adicionar selecionados".
+- Conferência **lado a lado** (resultado do Importar fatura, `renderImportar()`): cada linha mostra fatura × app, com filtros
+  (Pendências, Diferenças, Faltam, Só no app, Batem) e totais Fatura × No app × Diferença. Ações na própria linha:
+  `impUsarValor()` (dividida mantém a proporção), `impCorrigirParcela()` (renumera também os meses seguintes, cria/remove a
+  última parcela se preciso), `impSalvarEdicao()`, `impAdicionarUm()`, `impRemover()` (usa `delItem`), `impManter()`.
+  Todas rodam com o mês da fatura como mês aberto (`impComMes()`) e usam `aplicarEdicao()`, a mesma lógica da edição normal
+  (`saveEdit()` só lê a tela e chama `aplicarEdicao()`).
 - Simulador "Posso comprar?": `simular()`, `renderCompra()`.
 - Conferir: `renderConferencia()`, `loadConf()` / `saveConf()`.
 - Tema claro/escuro: variáveis em `:root` e `:root[data-theme="light"]`; `aplicarTema()`, `setTema()`;
