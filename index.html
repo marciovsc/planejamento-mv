@@ -4089,7 +4089,13 @@ function finalizarLeituraFatura(banco,compras,creditos,nome){
   let venc=null,mesIdx=G.current;
   const md=String(nome).match(/(\d{4})-(\d{2})-(\d{2})/);
   if(md){venc=md[3]+'/'+md[2]+'/'+md[1];const ord=(+md[1])*12+(+md[2]-1)-1;const i=G.months.findIndex(mo=>mesOrdinal(mo.name)===ord);if(i>=0)mesIdx=i;}
-  IMP={banco,arquivo:nome,venc,mesIdx,compras,creditos,pessoa:{},marcados:{},parteR:{}};
+  // Compra + estorno do mesmo valor se anulam: saem das compras e dos créditos e vão para "Estornadas"
+  const estornos=[];
+  creditos.slice().forEach(c=>{
+    const i=compras.findIndex(r=>Math.abs(r.valor-c.valor)<0.015&&(_sim(r.desc,c.desc)>=0.3||/estorno|cancelad|devolu|reembolso/i.test(c.desc)));
+    if(i>=0){estornos.push({compra:compras[i],credito:c});compras.splice(i,1);creditos.splice(creditos.indexOf(c),1);}
+  });
+  IMP={banco,arquivo:nome,venc,mesIdx,compras,creditos,estornos,pessoa:{},marcados:{},parteR:{}};
   compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':(banco==='c6'&&FINAL_PESSOA_PADRAO[r.final])||'M';IMP.marcados[i]=true;});
   calcularImportacao();goTab('importar');
 }
@@ -4231,7 +4237,10 @@ function renderImportar(){
   const m=G.months[IMP.mesIdx],R=IMP.res,K=impKeys(),bancoNome=IMP.banco==='nu'?'Nubank':'C6';
   if(!IMP.manter)IMP.manter=new Set();
   if(!IMP.filtro)IMP.filtro='pend';
-  const soApp=R.soApp.filter(a=>!IMP.manter.has(a.it));
+  // estornos: se houver lançamento sobrando no app com o mesmo valor, ele aparece ao lado (provavelmente deve sair)
+  const estApp=new Map();
+  (IMP.estornos||[]).forEach((e,i)=>{const a=R.soApp.find(a=>!IMP.manter.has(a.it)&&![...estApp.values()].includes(a)&&Math.abs((+a.it.val||0)-e.compra.valor)<0.015);if(a)estApp.set(i,a);});
+  const soApp=R.soApp.filter(a=>!IMP.manter.has(a.it)&&![...estApp.values()].includes(a));
   const totF=IMP.compras.reduce((t,r)=>t+r.valor,0)-R.ignoradas.reduce((t,x)=>t+x.r.valor,0);
   const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0);
   const dif=+(totF-totA).toFixed(2);
@@ -4275,11 +4284,17 @@ function renderImportar(){
   const linhasSoApp=soApp.map(a=>linha('soapp','❓ Só no app',vazio('não está na fatura'),ladoA([a]),
     `${bEd(a)}<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover</button><button class="cmp-btn" onclick="impManter(${ref(a)})">Manter</button>`,formEd(a)));
   const linhasOk=R.ok.map(x=>linha('ok','✅ Bate'+(x.manual?' · 🔗 ligado por você':'')+(x.soValor?' · só pelo valor, confira':'')+(x.as.length>1?' · dividida':''),ladoF(x.r),ladoA(x.as),x.manual?`<button class="cmp-btn" onclick="impDesvincular(${x.ri})">Desfazer ligação</button>`:''));
+  const linhasEst=(IMP.estornos||[]).map((e,i)=>{const a=estApp.get(i);
+    return linha(a?'soapp':'ign',a?'↩️ Compra estornada · ainda está lançada no app':'↩️ Compra estornada · se anula',
+      ladoF(e.compra)+`<div class="cmp-meta" style="margin-top:4px">Estorno: −${fmt(e.credito.valor)} (${escHtml(e.credito.data)})</div>`,
+      a?ladoA([a]):vazio('não lançado (certo)'),
+      a?`<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover do app</button><button class="cmp-btn" onclick="impManter(${ref(a)})">É outra compra</button>`:'',a?formEd(a):'');});
+  const estPend=linhasEst.filter((_,i)=>estApp.has(i));
   const linhasIgn=R.ignoradas.map(({r,ri})=>linha('ign','🙈 Ignorado por você',ladoF(r),vazio('—'),`<button class="cmp-btn" onclick="impRestaurar(${ri})">Restaurar</button>`));
 
   const f=IMP.filtro;
-  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='ign'?linhasIgn:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...linhasOk,...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasSoApp];
-  const pend=linhasDiv.length+linhasFalta.length+linhasSoApp.length;
+  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='ign'?linhasIgn:f==='est'?linhasEst:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend,...linhasOk,...linhasEst.filter((_,i)=>!estApp.has(i)),...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend];
+  const pend=linhasDiv.length+linhasFalta.length+linhasSoApp.length+estPend.length;
   const chip=(v,rot)=>`<button class="bchip${f===v?' on':''}" onclick="IMP.filtro='${v}';IMP.editando=null;renderImportar()">${rot}</button>`;
   const opts=G.months.map((mo,i)=>`<option value="${i}"${i===IMP.mesIdx?' selected':''}>${escHtml(mo.name)}</option>`).join('');
   el.innerHTML=`<div><div class="page-title">📥 Conferir fatura</div>
@@ -4295,7 +4310,7 @@ function renderImportar(){
       <div class="cmp-cont">${pend?`<b>${plural(pend,'pendência','pendências')}</b> · `:'<b>✓ Tudo conferido</b> · '}✅ ${R.ok.length} batem</div>
       ${(R.ok.length||R.div.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
     </div>
-    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
+    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${linhasEst.length?chip('est',`↩️ Estornadas (${linhasEst.length})`):''}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
     <div class="list-card cmp-card">
       <div class="cmp-cab"><div>FATURA</div><div>NO APP</div></div>
       ${lista.join('')||`<div class="empty">${f==='pend'?'🎉 Nenhuma pendência. A fatura bate com o app.':'Nada aqui.'}</div>`}

@@ -102,7 +102,8 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
   compra com `mc6`, `rc6` e fixos do C6, inclusive **compras divididas** (uma linha da fatura = Márcio + Raíssa somados).
   O cartão usado não decide quem pagou; para lançamentos novos a pessoa sugerida vem do nome no cartão e de
   `FINAL_PESSOA_PADRAO` (1507 → Márcio, 8861 → Raíssa), e dá para trocar ou dividir na lista. Valores negativos
-  (pagamentos/estornos) não entram. Nada é gravado até tocar em "Marcar conferência" ou "Adicionar selecionados".
+  (pagamentos/estornos) não entram; **compra + estorno do mesmo valor** se anulam e vão para "↩️ Estornadas" (fora do total); se houver
+  lançamento sobrando no app com esse valor, aparece ao lado com "Remover do app". Nada é gravado até tocar em "Marcar conferência" ou "Adicionar selecionados".
 - Conferência **lado a lado** (resultado do Importar fatura, `renderImportar()`): cada linha mostra fatura × app, com filtros
   (Pendências, Diferenças, Faltam, Só no app, Batem) e totais Fatura × No app × Diferença. Ações na própria linha:
   `impUsarValor()` (dividida mantém a proporção), `impCorrigirParcela()` (renumera também os meses seguintes, cria/remove a
