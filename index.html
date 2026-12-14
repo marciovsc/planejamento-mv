@@ -483,6 +483,11 @@ button{transition:transform .12s,filter .15s}
 .cmp-pick-item b{font-size:12.5px}
 .cmp-pick-item small{display:block;font-size:10.5px;color:var(--text3);margin-top:2px}
 .cmp-outro-mes{color:var(--warn)}
+.cmp-pick-item.sel{background:var(--nu-bg)}
+.cmp-pick-chk{width:20px;height:20px;flex:0 0 20px;border-radius:6px;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff}
+.cmp-pick-item.sel .cmp-pick-chk{background:var(--nu);border-color:var(--nu)}
+.cmp-pick-foot{padding:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text2)}
+.cmp-pick-foot b{color:var(--text)}.cmp-pick-foot .ok{color:var(--pos);font-weight:700}.cmp-pick-foot .dif{color:var(--warn);font-weight:700}
 .cmp-pick-v{font-size:12.5px;font-weight:800;white-space:nowrap}
 .cmp-pick-v.igual{color:var(--pos)}
 .cmp-totais{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
@@ -4153,7 +4158,13 @@ function impApagarSessao(k){
   G.faturasImportadas=(G.faturasImportadas||[]).filter(x=>x.chave!==k);save();renderImportar();
 }
 // Identifica uma linha da fatura de forma estável (para lembrar vínculos e ignorados ao reimportar)
-function impChaveLinha(r){return IMP.banco+'|'+r.data+'|'+r.desc+'|'+r.valor.toFixed(2);}
+function impChaveLinha(r){
+  const base=x=>IMP.banco+'|'+x.data+'|'+x.desc+'|'+x.valor.toFixed(2);
+  const b=base(r),ri=IMP.compras.indexOf(r);
+  // compras repetidas (ex.: duas corridas de Uber iguais no mesmo dia) ganham #1, #2...; a primeira mantém a chave antiga
+  const n=ri>0?IMP.compras.slice(0,ri).filter(x=>base(x)===b).length:0;
+  return n?b+'#'+n:b;
+}
 function impKeys(){return IMP&&IMP.banco==='nu'?{M:'mnu',R:'rnu'}:{M:'mc6',R:'rc6'};}
 function calcularImportacao(){
   const m=G.months[IMP.mesIdx],K=impKeys();
@@ -4197,9 +4208,20 @@ function calcularImportacao(){
     const rk=impChaveLinha(r);
     if(ign.has(rk)){usadoR.add(ri);res.ignoradas.push({r,ri});return;}
     const ak=vinc[rk];if(!ak)return;
-    const ai=app.findIndex((a,i)=>!usadoA.has(i)&&confItemKey(a.key,a.it)===ak);
-    if(ai>=0){usadoR.add(ri);usadoA.add(ai);const dv=Math.abs((+app[ai].it.val||0)-r.valor);
-      res[dv<0.015?'ok':'div'].push({r,ri,as:[app[ai]],manual:true});}
+    const ais=[];
+    (Array.isArray(ak)?ak:[ak]).forEach(k=>{const ai=app.findIndex((a,i)=>!usadoA.has(i)&&!ais.includes(i)&&confItemKey(a.key,a.it)===k);if(ai>=0)ais.push(ai);});
+    if(!ais.length)return;
+    if(ais.length===1){
+      // ligada só a uma parte de uma compra dividida: inclui a outra parte se a soma fechar com a fatura
+      const a=app[ais[0]],par=a.key===K.M?K.R:a.key===K.R?K.M:null;
+      if(par){const resto=r.valor-(+a.it.val||0);
+        const pi=app.findIndex((b,i)=>!usadoA.has(i)&&i!==ais[0]&&b.key===par&&Math.abs((+b.it.val||0)-resto)<0.015&&
+          ((a.it._div&&b.it._div===a.it._div)||b.it.desc===a.it.desc||(!!b.it.data&&b.it.data===a.it.data)));
+        if(pi>=0)ais.push(pi);}
+    }
+    usadoR.add(ri);ais.forEach(i=>usadoA.add(i));
+    const dv=Math.abs(ais.reduce((t,i)=>t+(+app[i].it.val||0),0)-r.valor);
+    res[dv<0.015?'ok':'div'].push({r,ri,as:ais.map(i=>app[i]),manual:true});
   });
   cand.forEach(c=>{
     if(usadoR.has(c.ri)||c.ais.some(i=>usadoA.has(i)))return;
@@ -4308,7 +4330,7 @@ function renderImportar(){
   const linhasFalta=R.falta.map(({r,ri})=>{const p=IMP.pessoa[ri];
     const ac=`<button class="bchip${p==='M'?' on':''}" onclick="IMP.pessoa[${ri}]='M';renderImportar()">👤 Márcio</button><button class="bchip${p==='R'?' on':''}" onclick="IMP.pessoa[${ri}]='R';renderImportar()">💜 Raíssa</button><button class="bchip${p==='D'?' on':''}" onclick="IMP.pessoa[${ri}]='D';renderImportar()">➗ Dividir</button><button class="cmp-btn pri" onclick="impAdicionarUm(${ri})">➕ Adicionar</button>`;
     const div=p==='D'?`<div class="imp-div" style="padding:0 12px 10px">Parte da Raíssa: <input type="number" step="0.01" min="0" value="${impParteR(ri)}" onchange="IMP.parteR[${ri}]=parseFloat(this.value);renderImportar()"> <span>Márcio: ${fmt(r.valor-impParteR(ri))}</span></div>`:'';
-    const ac2=`<button class="cmp-btn" onclick="IMP.vinculando=IMP.vinculando===${ri}?null:${ri};renderImportar()">🔗 Já está no app</button><button class="cmp-btn" onclick="impIgnorar(${ri})">🙈 Ignorar</button>`;
+    const ac2=`<button class="cmp-btn" onclick="IMP.selVinc=[];IMP.vinculando=IMP.vinculando===${ri}?null:${ri};renderImportar()">🔗 Já está no app</button><button class="cmp-btn" onclick="impIgnorar(${ri})">🙈 Ignorar</button>`;
     let picker='';
     if(IMP.vinculando===ri){
       // primeiro os que ainda não bateram com nada; depois os já ligados a outra compra (dá para trocar)
@@ -4322,7 +4344,12 @@ function renderImportar(){
           if(Math.abs((+it.val||0)-r.valor)<=Math.max(5,r.valor*0.3))vizinhos.push({a:{key,idx,it},mes:mi});}));});
       vizinhos.sort(perto);
       const cands=[...livres,...ligados].slice(0,12).concat(vizinhos.slice(0,5));
-      picker=`<div class="cmp-pick"><div class="cmp-pick-t">Qual lançamento do app é esta compra?</div>${cands.length?cands.map(({a,com,mes})=>`<button class="cmp-pick-item" onclick="impVincular(${ri},'${a.key}',${a.idx}${mes!=null?','+mes:''})"><span><b>${escHtml(descDisplay(a.it.desc))}</b> ${parcA(a.it)}<small>${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}${com?` · <i>hoje ligado a: ${escHtml(com)}</i>`:''}${mes!=null?` · <b class="cmp-outro-mes">em ${escHtml(G.months[mes].name.split(' ')[0])}</b>`:''}</small></span><span class="cmp-pick-v${Math.abs((+a.it.val||0)-r.valor)<0.015?' igual':''}">${fmt(a.it.val)}</span></button>`).join(''):'<div class="cmp-vazio">Não há lançamentos deste banco no app neste mês.</div>'}</div>`;
+      const sel=IMP.selVinc||[],ehSel=(a,mes)=>sel.some(s=>s.key===a.key&&s.idx===a.idx&&s.mes===(mes==null?IMP.mesIdx:mes));
+      const somaSel=sel.reduce((t,s)=>t+(+((G.months[s.mes][s.key]||[])[s.idx]||{}).val||0),0);
+      const nomesSel=sel.map(s=>{const it=(G.months[s.mes][s.key]||[])[s.idx];return it?`${s.key===K.R?'💜':'👤'} ${escHtml(descDisplay(it.desc))} ${fmt(it.val)}`:'';}).join(' + ');
+      picker=`<div class="cmp-pick"><div class="cmp-pick-t">Qual lançamento do app é esta compra? Toque para marcar (compra dividida: marque as duas partes)</div>${cands.length?cands.map(({a,com,mes})=>`<button class="cmp-pick-item${ehSel(a,mes)?' sel':''}" onclick="impToggleSel(${ri},'${a.key}',${a.idx}${mes!=null?','+mes:''})"><span class="cmp-pick-chk">${ehSel(a,mes)?'✓':''}</span><span style="flex:1;min-width:0"><b>${escHtml(descDisplay(a.it.desc))}</b> ${parcA(a.it)}<small>${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}${com?` · <i>hoje ligado a: ${escHtml(com)}</i>`:''}${mes!=null?` · <b class="cmp-outro-mes">em ${escHtml(G.months[mes].name.split(' ')[0])}</b>`:''}</small></span><span class="cmp-pick-v${Math.abs((+a.it.val||0)-r.valor)<0.015?' igual':''}">${fmt(a.it.val)}</span></button>`).join(''):'<div class="cmp-vazio">Não há lançamentos deste banco no app neste mês.</div>'}
+        ${sel.length?`<div class="cmp-pick-foot"><div>${nomesSel}</div><div>Soma <b>${fmt(somaSel)}</b> · fatura <b>${fmt(r.valor)}</b>${Math.abs(somaSel-r.valor)<0.015?' <span class="ok">✓ fecha</span>':` <span class="dif">(${somaSel>r.valor?'+':''}${fmt(somaSel-r.valor)})</span>`}</div>
+        <button class="cmp-btn pri" onclick="impVincularSel(${ri})">🔗 Ligar ${plural(sel.length,'lançamento','lançamentos')}</button></div>`:''}</div>`;
     }
     return linha('falta','➕ Falta no app',ladoF(r),vazio('não lançado'),ac+ac2,div+picker);
   });
@@ -4413,22 +4440,46 @@ function impCorrigirParcela(i){
 function impRemover(key,idx){impComMes(()=>delItem(key,idx));}
 function impManter(key,idx){const m=G.months[IMP.mesIdx];m.impManter=[...new Set([...(m.impManter||[]),confItemKey(key,m[key][idx])])];save();renderImportar();}
 function impAdicionarUm(ri){impAdicionar([ri]);}
-function impVincular(ri,key,idx,mesOrig){
-  const m=G.months[IMP.mesIdx],r=IMP.compras[ri];
-  // lançamento que está em outro mês (ex.: compra de 05/12 que entrou na fatura de novembro): traz para o mês da fatura
-  if(mesOrig!=null&&mesOrig!==IMP.mesIdx){
-    const mo=G.months[mesOrig],x=mo[key][idx];
-    if(!confirm(`"${descDisplay(x.desc)}" está lançado em ${mo.name}, mas entrou na fatura de ${m.name}.\n\nMover para ${m.name} e ligar?`))return;
-    mo[key].splice(idx,1);(m[key]||(m[key]=[])).push(x);idx=m[key].length-1;
+function impVincular(ri,key,idx,mesOrig){IMP.selVinc=[{key,idx,mes:mesOrig==null?IMP.mesIdx:mesOrig}];impVincularSel(ri);}
+// Marca/desmarca um lançamento na lista "Já está no app". Ao marcar uma parte de compra dividida, marca a outra parte junto.
+function impToggleSel(ri,key,idx,mes){
+  const sel=IMP.selVinc||(IMP.selVinc=[]);const mi=mes==null?IMP.mesIdx:mes;
+  const k=sel.findIndex(s=>s.key===key&&s.idx===idx&&s.mes===mi);
+  if(k>=0){sel.splice(k,1);renderImportar();return;}
+  sel.push({key,idx,mes:mi});
+  const K=impKeys(),par=key===K.M?K.R:key===K.R?K.M:null;
+  if(par){
+    const mo=G.months[mi],it=mo[key][idx],r=IMP.compras[ri];
+    const c=(mo[par]||[]).map((x,i)=>({x,i})).filter(({x,i})=>!sel.some(s=>s.key===par&&s.idx===i&&s.mes===mi)&&((it._div&&x._div===it._div)||x.desc===it.desc));
+    if(c.length){c.sort((p,q)=>Math.abs((+p.x.val||0)+(+it.val||0)-r.valor)-Math.abs((+q.x.val||0)+(+it.val||0)-r.valor));sel.push({key:par,idx:c[0].i,mes:mi});}
   }
-  let it=m[key][idx];let ajustou='';
-  if(Math.abs((+it.val||0)-r.valor)>=0.015&&confirm(`Os valores são diferentes: no app ${fmt(it.val)}, na fatura ${fmt(r.valor)}.\n\nAjustar o app para ${fmt(r.valor)}?\n\nCancelar = ligar mesmo assim (fica em Diferenças).`)){
-    impComMes(()=>aplicarEdicao(key,idx,{..._camposItem(it),val:r.valor}));it=m[key][idx];ajustou=` Valor ajustado para ${fmt(r.valor)}.`;
+  renderImportar();
+}
+function impVincularSel(ri){
+  const m=G.months[IMP.mesIdx],r=IMP.compras[ri],sel=(IMP.selVinc||[]).map(s=>({...s}));
+  if(!sel.length)return;
+  // lançamentos de outro mês (ex.: compra de 05/12 que entrou na fatura de novembro): traz para o mês da fatura
+  const fora=sel.filter(s=>s.mes!==IMP.mesIdx);
+  if(fora.length){
+    const nomes=fora.map(s=>`"${descDisplay(G.months[s.mes][s.key][s.idx].desc)}" (${G.months[s.mes].name})`).join(', ');
+    if(!confirm(`${nomes} ${fora.length>1?'estão lançados':'está lançado'} em outro mês, mas ${fora.length>1?'entraram':'entrou'} na fatura de ${m.name}.\n\nMover para ${m.name} e ligar?`))return;
+    fora.sort((x,y)=>y.idx-x.idx).forEach(s=>{const x=G.months[s.mes][s.key].splice(s.idx,1)[0];(m[s.key]||(m[s.key]=[])).push(x);s.mes=IMP.mesIdx;s.idx=m[s.key].length-1;});
   }
-  m.impVinc=Object.assign({},m.impVinc||{},{[impChaveLinha(r)]:confItemKey(key,it)});
-  m.conf=Object.assign({},m.conf||{},{[confItemKey(key,it)]:'ok'});
-  IMP.vinculando=null;save();renderImportar();
-  avisoPropagacao(`🔗 "${r.desc}" ligado a "${descDisplay(it.desc)}" e marcado como conferido.`+ajustou);
+  let itens=sel.map(s=>({key:s.key,idx:s.idx,it:m[s.key][s.idx]}));
+  const soma=itens.reduce((t,x)=>t+(+x.it.val||0),0);let ajustou='';
+  if(Math.abs(soma-r.valor)>=0.015&&confirm(`Os valores são diferentes: no app ${fmt(soma)}${itens.length>1?' (somando as partes)':''}, na fatura ${fmt(r.valor)}.\n\nAjustar o app para ${fmt(r.valor)}${itens.length>1?' mantendo a proporção entre as partes':''}?\n\nCancelar = ligar mesmo assim (fica em Diferenças).`)){
+    impComMes(()=>{
+      if(itens.length===1){const x=itens[0];aplicarEdicao(x.key,x.idx,{..._camposItem(x.it),val:r.valor});return;}
+      let resto=r.valor;itens.forEach((x,k)=>{const v=k===itens.length-1?+resto.toFixed(2):+((+x.it.val||0)*r.valor/(soma||1)).toFixed(2);resto-=v;
+        aplicarEdicao(x.key,x.idx,{..._camposItem(x.it),val:v},{semParceiro:true});});
+    });
+    itens=sel.map(s=>({key:s.key,idx:s.idx,it:m[s.key][s.idx]}));ajustou=` Valor ajustado para ${fmt(r.valor)}.`;
+  }
+  const keys=itens.map(x=>confItemKey(x.key,x.it));
+  m.impVinc=Object.assign({},m.impVinc||{},{[impChaveLinha(r)]:keys.length===1?keys[0]:keys});
+  const conf=Object.assign({},m.conf||{});keys.forEach(k=>conf[k]='ok');m.conf=conf;
+  IMP.vinculando=null;IMP.selVinc=[];save();renderImportar();
+  avisoPropagacao(`🔗 "${r.desc}" ligado a ${itens.map(x=>'"'+descDisplay(x.it.desc)+'"').join(' + ')} e marcado como conferido.`+ajustou);
 }
 // Lançamento de outra conta (ex.: empréstimo da PJ) lançado no cartão por engano: vira fixo fora do cartão,
 // deste mês em diante (parcelas e recorrentes acompanham). Continua nos gastos, mas sai da fatura do banco.
