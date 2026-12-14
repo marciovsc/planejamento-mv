@@ -482,6 +482,7 @@ button{transition:transform .12s,filter .15s}
 .cmp-pick-item:last-child{border-bottom:none}
 .cmp-pick-item b{font-size:12.5px}
 .cmp-pick-item small{display:block;font-size:10.5px;color:var(--text3);margin-top:2px}
+.cmp-outro-mes{color:var(--warn)}
 .cmp-pick-v{font-size:12.5px;font-weight:800;white-space:nowrap}
 .cmp-pick-v.igual{color:var(--pos)}
 .cmp-totais{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
@@ -4273,12 +4274,12 @@ function renderImportar(){
   impSalvarSessao(false);
   calcularImportacao();
   const m=G.months[IMP.mesIdx],R=IMP.res,K=impKeys(),bancoNome=IMP.banco==='nu'?'Nubank':'C6';
-  if(!IMP.manter)IMP.manter=new Set();
+  const _mant=new Set(m.impManter||[]),mantido=a=>_mant.has(confItemKey(a.key,a.it));
   if(!IMP.filtro)IMP.filtro='pend';
   // estornos: se houver lançamento sobrando no app com o mesmo valor, ele aparece ao lado (provavelmente deve sair)
   const estApp=new Map();
-  (IMP.estornos||[]).forEach((e,i)=>{const a=R.soApp.find(a=>!IMP.manter.has(a.it)&&![...estApp.values()].includes(a)&&Math.abs((+a.it.val||0)-e.compra.valor)<0.015);if(a)estApp.set(i,a);});
-  const soApp=R.soApp.filter(a=>!IMP.manter.has(a.it)&&![...estApp.values()].includes(a));
+  (IMP.estornos||[]).forEach((e,i)=>{const a=R.soApp.find(a=>!mantido(a)&&![...estApp.values()].includes(a)&&Math.abs((+a.it.val||0)-e.compra.valor)<0.015);if(a)estApp.set(i,a);});
+  const soApp=R.soApp.filter(a=>!mantido(a)&&![...estApp.values()].includes(a));
   const totF=IMP.compras.reduce((t,r)=>t+r.valor,0)-R.ignoradas.reduce((t,x)=>t+x.r.valor,0);
   const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0);
   const dif=+(totF-totA).toFixed(2);
@@ -4314,13 +4315,19 @@ function renderImportar(){
       const perto=(x,y)=>Math.abs((+x.a.it.val||0)-r.valor)-Math.abs((+y.a.it.val||0)-r.valor);
       const livres=R.soApp.map(a=>({a})).sort(perto);
       const ligados=[...R.ok,...R.div].filter(x=>x.as.length===1).map(x=>({a:x.as[0],com:x.r.desc})).sort(perto);
-      const cands=[...livres,...ligados].slice(0,12);
-      picker=`<div class="cmp-pick"><div class="cmp-pick-t">Qual lançamento do app é esta compra?</div>${cands.length?cands.map(({a,com})=>`<button class="cmp-pick-item" onclick="impVincular(${ri},'${a.key}',${a.idx})"><span><b>${escHtml(descDisplay(a.it.desc))}</b> ${parcA(a.it)}<small>${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}${com?` · <i>hoje ligado a: ${escHtml(com)}</i>`:''}</small></span><span class="cmp-pick-v${Math.abs((+a.it.val||0)-r.valor)<0.015?' igual':''}">${fmt(a.it.val)}</span></button>`).join(''):'<div class="cmp-vazio">Não há lançamentos deste banco no app neste mês.</div>'}</div>`;
+      // também mês anterior e seguinte (compra depois do fechamento costuma ser lançada no mês da data)
+      const vizinhos=[];
+      [IMP.mesIdx-1,IMP.mesIdx+1].forEach(mi=>{const mo=G.months[mi];if(!mo)return;
+        [K.M,K.R,'fix'].forEach(key=>(mo[key]||[]).forEach((it,idx)=>{if(key==='fix'&&bancoDoCartao(it.cartao)!==IMP.banco)return;
+          if(Math.abs((+it.val||0)-r.valor)<=Math.max(5,r.valor*0.3))vizinhos.push({a:{key,idx,it},mes:mi});}));});
+      vizinhos.sort(perto);
+      const cands=[...livres,...ligados].slice(0,12).concat(vizinhos.slice(0,5));
+      picker=`<div class="cmp-pick"><div class="cmp-pick-t">Qual lançamento do app é esta compra?</div>${cands.length?cands.map(({a,com,mes})=>`<button class="cmp-pick-item" onclick="impVincular(${ri},'${a.key}',${a.idx}${mes!=null?','+mes:''})"><span><b>${escHtml(descDisplay(a.it.desc))}</b> ${parcA(a.it)}<small>${quem(a)}${a.it.data?' · '+escHtml(a.it.data):''}${com?` · <i>hoje ligado a: ${escHtml(com)}</i>`:''}${mes!=null?` · <b class="cmp-outro-mes">em ${escHtml(G.months[mes].name.split(' ')[0])}</b>`:''}</small></span><span class="cmp-pick-v${Math.abs((+a.it.val||0)-r.valor)<0.015?' igual':''}">${fmt(a.it.val)}</span></button>`).join(''):'<div class="cmp-vazio">Não há lançamentos deste banco no app neste mês.</div>'}</div>`;
     }
     return linha('falta','➕ Falta no app',ladoF(r),vazio('não lançado'),ac+ac2,div+picker);
   });
   const linhasSoApp=soApp.map(a=>linha('soapp','❓ Só no app',vazio('não está na fatura'),ladoA([a]),
-    `${bEd(a)}<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover</button><button class="cmp-btn" onclick="impManter(${ref(a)})">Manter</button>`,formEd(a)));
+    `${bEd(a)}<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover</button><button class="cmp-btn" onclick="impManter(${ref(a)})">Manter</button><button class="cmp-btn" onclick="impForaCartao(${ref(a)})">🏢 É de outra conta</button>`,formEd(a)));
   const linhasOk=R.ok.map(x=>linha('ok','✅ Bate'+(x.manual?' · 🔗 ligado por você':'')+(x.soValor?' · só pelo valor, confira':'')+(x.as.length>1?' · dividida':''),ladoF(x.r),ladoA(x.as),x.manual?`<button class="cmp-btn" onclick="impDesvincular(${x.ri})">Desfazer ligação</button>`:''));
   const linhasEst=(IMP.estornos||[]).map((e,i)=>{const a=estApp.get(i);
     return linha(a?'soapp':'ign',a?'↩️ Compra estornada · ainda está lançada no app':'↩️ Compra estornada · se anula',
@@ -4404,14 +4411,42 @@ function impCorrigirParcela(i){
   avisoPropagacao(`✅ Parcela corrigida para ${p.n}/${p.t}`+(mudados?` e renumerada nos meses seguintes.`:'.'));
 }
 function impRemover(key,idx){impComMes(()=>delItem(key,idx));}
-function impManter(key,idx){IMP.manter.add(G.months[IMP.mesIdx][key][idx]);renderImportar();}
+function impManter(key,idx){const m=G.months[IMP.mesIdx];m.impManter=[...new Set([...(m.impManter||[]),confItemKey(key,m[key][idx])])];save();renderImportar();}
 function impAdicionarUm(ri){impAdicionar([ri]);}
-function impVincular(ri,key,idx){
-  const m=G.months[IMP.mesIdx],r=IMP.compras[ri],it=m[key][idx];
+function impVincular(ri,key,idx,mesOrig){
+  const m=G.months[IMP.mesIdx],r=IMP.compras[ri];
+  // lançamento que está em outro mês (ex.: compra de 05/12 que entrou na fatura de novembro): traz para o mês da fatura
+  if(mesOrig!=null&&mesOrig!==IMP.mesIdx){
+    const mo=G.months[mesOrig],x=mo[key][idx];
+    if(!confirm(`"${descDisplay(x.desc)}" está lançado em ${mo.name}, mas entrou na fatura de ${m.name}.\n\nMover para ${m.name} e ligar?`))return;
+    mo[key].splice(idx,1);(m[key]||(m[key]=[])).push(x);idx=m[key].length-1;
+  }
+  let it=m[key][idx];let ajustou='';
+  if(Math.abs((+it.val||0)-r.valor)>=0.015&&confirm(`Os valores são diferentes: no app ${fmt(it.val)}, na fatura ${fmt(r.valor)}.\n\nAjustar o app para ${fmt(r.valor)}?\n\nCancelar = ligar mesmo assim (fica em Diferenças).`)){
+    impComMes(()=>aplicarEdicao(key,idx,{..._camposItem(it),val:r.valor}));it=m[key][idx];ajustou=` Valor ajustado para ${fmt(r.valor)}.`;
+  }
   m.impVinc=Object.assign({},m.impVinc||{},{[impChaveLinha(r)]:confItemKey(key,it)});
   m.conf=Object.assign({},m.conf||{},{[confItemKey(key,it)]:'ok'});
   IMP.vinculando=null;save();renderImportar();
-  avisoPropagacao(`🔗 "${r.desc}" ligado a "${descDisplay(it.desc)}" e marcado como conferido.`);
+  avisoPropagacao(`🔗 "${r.desc}" ligado a "${descDisplay(it.desc)}" e marcado como conferido.`+ajustou);
+}
+// Lançamento de outra conta (ex.: empréstimo da PJ) lançado no cartão por engano: vira fixo fora do cartão,
+// deste mês em diante (parcelas e recorrentes acompanham). Continua nos gastos, mas sai da fatura do banco.
+function impForaCartao(key,idx){
+  const m=G.months[IMP.mesIdx],it=m[key][idx];
+  if(!confirm(`"${descDisplay(it.desc)}" é de outra conta?\n\nEle vai para Fixos, fora do cartão, de ${m.name} em diante (parcelas seguintes também). Continua nos seus gastos, mas deixa de contar na fatura do ${IMP.banco==='nu'?'Nubank':'C6'}.`))return;
+  let n=0;
+  impComMes(()=>{
+    if(key==='fix'){aplicarEdicao('fix',idx,{..._camposItem(it),cartao:''});n=1;return;}
+    let desc=it.desc;
+    for(let j=G.current;j<G.months.length;j++){
+      const lst=G.months[j][key]||[],k=lst.findIndex(x=>x.desc===desc);if(k<0)break;
+      const x=lst.splice(k,1)[0];delete x.cartao;delete x._cartaoManual;delete x._div;x.pago=false;
+      (G.months[j].fix||(G.months[j].fix=[])).push(x);n++;
+      if(isParcelado(x)){const nx=nextParcel(desc);if(!nx)break;desc=nx;}else if(!x.recorrente)break;
+    }
+  });
+  avisoPropagacao(`🏢 "${descDisplay(it.desc)}" foi para Fixos, fora do cartão`+(n>1?`, em ${plural(n,'mês','meses')}`:'')+'.');
 }
 function impDesvincular(ri){
   const m=G.months[IMP.mesIdx],rk=impChaveLinha(IMP.compras[ri]);
