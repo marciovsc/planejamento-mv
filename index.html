@@ -4157,6 +4157,8 @@ function impApagarSessao(k){
   if(!confirm(`Apagar a conferência salva de ${f.banco==='nu'?'Nubank':'C6'} (${f.venc?'vence '+f.venc:f.arquivo})?\n\nSeus lançamentos e correções continuam no app. Só a fatura importada é apagada.`))return;
   G.faturasImportadas=(G.faturasImportadas||[]).filter(x=>x.chave!==k);save();renderImportar();
 }
+// Diferença aceita para considerar "a mesma compra com valor diferente": até 30% do valor (mínimo R$ 1,00)
+function impTolerancia(v){return Math.max(1,v*0.3);}
 // Identifica uma linha da fatura de forma estável (para lembrar vínculos e ignorados ao reimportar)
 function impChaveLinha(r){
   const base=x=>IMP.banco+'|'+x.data+'|'+x.desc+'|'+x.valor.toFixed(2);
@@ -4185,11 +4187,11 @@ function calcularImportacao(){
       if(f.parcRuim){
         // mesma compra com a parcela numerada diferente: valor igual (ou quase) e mesmo total de parcelas
         const pa=parcApp(a.it);
-        if((dv<=0.05||(f.s>=0.5&&dv<=Math.max(5,r.valor*0.3)))&&pa.t===r.parc.t)cand.push({ri,ais:[ai],nivel:4,score:f.s*40+20-dv*10,parcApp:pa});
+        if((dv<=0.05||(f.s>=0.5&&dv<=impTolerancia(r.valor)))&&pa.t===r.parc.t)cand.push({ri,ais:[ai],nivel:4,score:f.s*40+20-dv*10,parcApp:pa});
         return;
       }
       if(dv<0.015)cand.push({ri,ais:[ai],nivel:ev?1:3,score:f.s*40+(f.parcOk?30:0)+(f.dataOk?10:0)});
-      else if((forte||dv<=0.05)&&dv<=Math.max(5,r.valor*0.3))cand.push({ri,ais:[ai],nivel:4,score:f.s*40+(f.parcOk?30:0)-dv/r.valor*10});
+      else if((forte||dv<=0.05)&&dv<=impTolerancia(r.valor))cand.push({ri,ais:[ai],nivel:4,score:f.s*40+(f.parcOk?30:0)-dv/r.valor*10});
       if(forte&&a.key!=='fix')ok.push({ai,a,f});
     });
     // compra dividida: um lançamento do Márcio + um da Raíssa
@@ -4197,13 +4199,16 @@ function calcularImportacao(){
       const soma=(+x.a.it.val||0)+(+y.a.it.val||0),dv=Math.abs(soma-r.valor);
       const score=(x.f.s+y.f.s)*20+(x.f.parcOk&&y.f.parcOk?30:0);
       if(dv<0.015)cand.push({ri,ais:[x.ai,y.ai],nivel:2,score});
-      else if(dv<=Math.max(5,r.valor*0.3))cand.push({ri,ais:[x.ai,y.ai],nivel:5,score:score-dv/r.valor*10});
+      else if(dv<=impTolerancia(r.valor))cand.push({ri,ais:[x.ai,y.ai],nivel:5,score:score-dv/r.valor*10});
     }));
   });
   cand.sort((a,b)=>a.nivel-b.nivel||b.score-a.score);
   const usadoA=new Set(),usadoR=new Set(),res={ok:[],div:[],ignoradas:[]};
   // Escolhas do Márcio, guardadas no mês: compra ligada a um lançamento do app, ou ignorada
-  const vinc=m.impVinc||{},ign=new Set(m.impIgnorar||[]);
+  const vinc=m.impVinc||{},ign=new Set(m.impIgnorar||[]),naoE=new Set(m.impNaoE||[]);
+  // pares que o Márcio disse que não são a mesma compra deixam de ser candidatos
+  if(naoE.size)for(let i=cand.length-1;i>=0;i--){const c=cand[i],rk=impChaveLinha(IMP.compras[c.ri]);
+    if(c.ais.some(ai=>naoE.has(rk+'>'+confItemKey(app[ai].key,app[ai].it))))cand.splice(i,1);}
   IMP.compras.forEach((r,ri)=>{
     const rk=impChaveLinha(r);
     if(ign.has(rk)){usadoR.add(ri);res.ignoradas.push({r,ri});return;}
@@ -4324,7 +4329,7 @@ function renderImportar(){
     if(x.parcApp)mot.push(`parcela ${x.parcApp.n}/${x.parcApp.t} no app × ${x.r.parc.n}/${x.r.parc.t} na fatura`);
     if(Math.abs(d)>=0.005)mot.push(`valor ${d>0?'+':''}${fmt(d)} na fatura`);
     const ac=(Math.abs(d)>=0.005?`<button class="cmp-btn pri" onclick="impUsarValor(${i})">Usar valor da fatura</button>`:'')+
-      (x.parcApp?`<button class="cmp-btn pri" onclick="impCorrigirParcela(${i})">Corrigir parcela p/ ${x.r.parc.n}/${x.r.parc.t}</button>`:'')+x.as.map(bEd).join('');
+      (x.parcApp?`<button class="cmp-btn pri" onclick="impCorrigirParcela(${i})">Corrigir parcela p/ ${x.r.parc.n}/${x.r.parc.t}</button>`:'')+x.as.map(bEd).join('')+(x.manual?'':`<button class="cmp-btn" onclick="impNaoEMesma(${i})">❌ Não é a mesma compra</button>`);
     return linha('div','⚠️ '+mot.join(' · ')+(x.manual?' · 🔗 ligado por você':''),ladoF(x.r),ladoA(x.as),ac+(x.manual?`<button class="cmp-btn" onclick="impDesvincular(${x.ri})">Desfazer ligação</button>`:''),x.as.map(formEd).join(''));
   });
   const linhasFalta=R.falta.map(({r,ri})=>{const p=IMP.pessoa[ri];
@@ -4440,6 +4445,13 @@ function impCorrigirParcela(i){
 function impRemover(key,idx){impComMes(()=>delItem(key,idx));}
 function impManter(key,idx){const m=G.months[IMP.mesIdx];m.impManter=[...new Set([...(m.impManter||[]),confItemKey(key,m[key][idx])])];save();renderImportar();}
 function impAdicionarUm(ri){impAdicionar([ri]);}
+function impNaoEMesma(i){
+  const x=IMP.res.div[i],m=G.months[IMP.mesIdx],rk=impChaveLinha(x.r);
+  m.impNaoE=[...new Set([...(m.impNaoE||[]),...x.as.map(a=>rk+'>'+confItemKey(a.key,a.it))])];
+  if(m.impVinc&&m.impVinc[rk]){m.impVinc=Object.assign({},m.impVinc);delete m.impVinc[rk];}
+  save();renderImportar();
+  avisoPropagacao(`❌ Entendido: "${x.r.desc}" não é "${x.as.map(a=>descDisplay(a.it.desc)).join(' + ')}". A compra voltou para "Falta no app".`);
+}
 function impVincular(ri,key,idx,mesOrig){IMP.selVinc=[{key,idx,mes:mesOrig==null?IMP.mesIdx:mesOrig}];impVincularSel(ri);}
 // Marca/desmarca um lançamento na lista "Já está no app". Ao marcar uma parte de compra dividida, marca a outra parte junto.
 function impToggleSel(ri,key,idx,mes){
