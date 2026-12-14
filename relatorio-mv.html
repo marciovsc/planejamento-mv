@@ -97,20 +97,16 @@ tr:last-child td{border-bottom:none}
   }
   .summary-card{border-radius:4px;padding:10px 12px}
 
-  /* Cada cartão (Nubank, C6...) tenta ficar junto mas pode quebrar entre seções */
-  .card-section{
-    page-break-inside:avoid;
-    break-inside:avoid;
-    margin-bottom:14px;
-  }
-
-  /* Se o card-section for grande demais, pelo menos cada tipo fica junto */
-  .type-section{
-    page-break-inside:avoid;
-    break-inside:avoid;
-    margin-bottom:8px;
-    border-radius:4px;
-  }
+  /* Blocos grandes podem continuar na página seguinte (antes, um bloco maior que uma página
+     ia inteiro para a próxima e deixava a primeira página só com o cabeçalho) */
+  .card-section{margin-bottom:14px}
+  .type-section{margin-bottom:8px;border-radius:4px}
+  /* Blocos pequenos ficam inteiros na mesma página */
+  .type-section.curta{page-break-inside:avoid;break-inside:avoid}
+  /* Nunca cortar uma compra ao meio; título e cabeçalho do bloco não ficam sozinhos no pé da página */
+  tr{page-break-inside:avoid;break-inside:avoid}
+  .type-head{page-break-after:avoid;break-after:avoid}
+  .type-foot{page-break-before:avoid;break-before:avoid}
 
   /* Título do cartão sempre junto com o primeiro bloco */
   .card-section-title{
@@ -457,7 +453,7 @@ function tipoSection(emoji, label, color, items, key){
   }).join('');
   const total=sum(items);
   return `
-    <div class="type-section">
+    <div class="type-section${items.length<=12?' curta':''}">
       <div class="type-head">
         <div class="type-title"><span>${emoji}</span><span style="color:${color}">${label}</span><span style="font-size:10px;background:${color}18;color:${color};padding:1px 7px;border-radius:8px;font-weight:700">${items.length}</span></div>
         <div class="type-total">${fmt(total)}</div>
