@@ -43,7 +43,7 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 | Arquivo | Para quê |
 |---|---|
 | `index.html` | O app inteiro: HTML, CSS (no `<style>`) e JavaScript (no `<script>` final) |
-| `relatorio-mv.html` | Relatório para imprimir/compartilhar; lê os mesmos dados da nuvem |
+| `relatorio-mv.html` | Relatório para imprimir/compartilhar; lê os mesmos dados da nuvem. Filtros: mês, pessoa e **cartão** (Todos/Nubank/C6, `setBanco()`/`filtrarBanco()`, com fixos cobrados no cartão pela mesma regra de `bancoDoCartao`) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | App instalável (PWA) e funcionamento offline |
 | `nuvem/protecao-apps-script.gs` | Cópia do código implantado no Google Apps Script |
 | `index_files/` | Cópia local do Chart.js (usada só nos testes) |

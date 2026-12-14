@@ -21,6 +21,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:#f1f5f9;color:#1e293b;f
 .btn-person.active-m{background:#4f46e5;color:#fff;border-color:#4f46e5}
 .btn-person.active-r{background:#db2777;color:#fff;border-color:#db2777}
 .btn-person.active-all{background:#1e1b4b;color:#fff;border-color:#1e1b4b}
+.btn-person.active-nu{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.btn-person.active-c6{background:#334155;color:#fff;border-color:#334155}
 .btn-month{background:#f8fafc;color:#475569;border:1.5px solid #e2e8f0;white-space:nowrap}
 .btn-month.active{background:#4f46e5;color:#fff;border-color:#4f46e5}
 .btn-print{background:#4f46e5;color:#fff;width:100%;justify-content:center;padding:12px;font-size:13px;border-radius:12px}
@@ -152,6 +154,15 @@ tr:last-child td{border-bottom:none}
         <button class="btn btn-person active-all" id="btn-all" onclick="setPessoa(&#39;all&#39;)">🏠 Todos</button>
         <button class="btn btn-person" id="btn-marcio" onclick="setPessoa(&#39;marcio&#39;)">👤 Márcio</button>
         <button class="btn btn-person" id="btn-raissa" onclick="setPessoa(&#39;raissa&#39;)">💜 Raíssa</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="control-label">Cartão</div>
+      <div class="btn-group">
+        <button class="btn btn-person active-all" id="btn-banco-all" onclick="setBanco('all')">💳 Todos</button>
+        <button class="btn btn-person" id="btn-banco-nu" onclick="setBanco('nu')">🟣 Nubank</button>
+        <button class="btn btn-person" id="btn-banco-c6" onclick="setBanco('c6')">⚫ C6</button>
       </div>
     </div>
 
@@ -311,6 +322,27 @@ const isParc=it=>/\d+-\d+/.test(it.desc);
 let G=null;
 let pessoa='all';
 let mesIdx=0;
+let banco='all'; // 'all' | 'nu' | 'c6'
+// Mesma regra do app: Pix/boleto no crédito e NuPay pertencem a um banco; cartões físicos pelo cadastro
+const FORMAS_VIRTUAIS={nu:['PIX_CREDITO','BOLETO_CREDITO','NUPAY'],c6:['BOLETO_CREDITO_C6']};
+function bancoDoCartao(cod){
+  if(!cod)return null;
+  for(const b in FORMAS_VIRTUAIS)if(FORMAS_VIRTUAIS[b].includes(cod))return b;
+  const c=((G&&G.cartoes)||[]).find(c=>c.digitos===cod);return c?c.banco:null;
+}
+// Mês só com os lançamentos de um banco (Márcio, Raíssa e fixos cobrados naquele cartão)
+function filtrarBanco(m,b){
+  return {...m,
+    mnu:b==='nu'?(m.mnu||[]):[],mc6:b==='c6'?(m.mc6||[]):[],
+    rnu:b==='nu'?(m.rnu||[]):[],rc6:b==='c6'?(m.rc6||[]):[],
+    fix:(m.fix||[]).filter(it=>bancoDoCartao(it.cartao)===b)};
+}
+function setBanco(b){
+  banco=b;
+  ['all','nu','c6'].forEach(id=>{const btn=document.getElementById('btn-banco-'+id);if(!btn)return;
+    btn.className='btn btn-person'+(id===b?' active-'+id:'');});
+  renderReport();
+}
 
 function showStatus(msg, ok){
   let el=document.getElementById('sync-status');
@@ -467,9 +499,10 @@ function cardSection(title, items, key, color){
 // ── RENDER ──
 function renderReport(){
   if(!G) return;
-  const m=M();
+  const m=banco==='all'?M():filtrarBanco(M(),banco);
+  const bancoNome=banco==='nu'?'Nubank':banco==='c6'?'C6':'';
   const today=new Date().toLocaleDateString('pt-BR');
-  const pessoaLabel=pessoa==='marcio'?'Márcio':pessoa==='raissa'?'Raíssa':'Família MV';
+  const pessoaLabel=(pessoa==='marcio'?'Márcio':pessoa==='raissa'?'Raíssa':'Família MV')+(bancoNome?' · '+bancoNome:'');
 
   const tMnu=sum(m.mnu||[]),tMc6=sum(m.mc6||[]),tFix=sum(m.fix||[]);
   const tRnu=sum(m.rnu||[]),tRc6=sum(m.rc6||[]);
@@ -480,7 +513,14 @@ function renderReport(){
 
   // Header
   let headerStats='';
-  if(pessoa==='all'){
+  if(banco!=='all'&&pessoa!=='raissa'){
+    headerStats=`
+      <div class="meta-item"><div class="meta-val">${fmt(tMarcio)}</div><div class="meta-lbl">Márcio${tFix?' (c/ fixos)':''}</div></div>
+      <div class="meta-item"><div class="meta-val">${fmt(tRaissa)}</div><div class="meta-lbl">Raíssa</div></div>
+      <div class="meta-item"><div class="meta-val">${fmt(tMarcio+tRaissa)}</div><div class="meta-lbl">Fatura ${bancoNome}</div></div>`;
+  } else if(banco!=='all'&&pessoa==='raissa'){
+    headerStats=`<div class="meta-item"><div class="meta-val">${fmt(tRaissa)}</div><div class="meta-lbl">Raíssa no ${bancoNome}</div></div>`;
+  } else if(pessoa==='all'){
     headerStats=`
       <div class="meta-item"><div class="meta-val">${fmt(tMarcio)}</div><div class="meta-lbl">Márcio</div></div>
       <div class="meta-item"><div class="meta-val">${fmt(tRaissa)}</div><div class="meta-lbl">Raíssa</div></div>
@@ -520,15 +560,16 @@ function renderReport(){
     const totR=tRaissa||1;
 
     // Totais por cartão — 2 colunas
-    const cartoesM=[
+    const soBanco=l=>banco==='all'?l:l.filter(c=>c.val);
+    const cartoesM=soBanco([
       {label:'NU Márcio', val:tMnu, color:'#7c3aed'},
       {label:'C6 Márcio', val:tMc6, color:'#334155'},
-      {label:'Fixos',     val:tFix, color:'#10b981'},
-    ];
-    const cartoesR=[
+      {label:banco==='all'?'Fixos':'Fixos no cartão', val:tFix, color:'#10b981'},
+    ]);
+    const cartoesR=soBanco([
       {label:'NU Raíssa', val:tRnu, color:'#db2777'},
       {label:'C6 Raíssa', val:tRc6, color:'#f97316'},
-    ];
+    ]);
 
     function cartaoTable(lista, total, label, color){
       const rows=lista.map(c=>`
@@ -583,11 +624,12 @@ function renderReport(){
       </div>`;
 
   } else if(pessoa==='marcio'){
-    sections+=cardSection('🟣 Nubank — Márcio', m.mnu||[], 'mnu', '#7c3aed');
-    sections+=cardSection('⚫ C6 — Márcio',     m.mc6||[], 'mc6', '#334155');
-    sections+=cardSection('🏠 Fixos',           m.fix||[], 'fix', '#10b981');
+    if(banco!=='c6')sections+=cardSection('🟣 Nubank — Márcio', m.mnu||[], 'mnu', '#7c3aed');
+    if(banco!=='nu')sections+=cardSection('⚫ C6 — Márcio',     m.mc6||[], 'mc6', '#334155');
+    if(banco==='all'||(m.fix||[]).length)sections+=cardSection(banco==='all'?'🏠 Fixos':'🏠 Fixos no cartão '+bancoNome, m.fix||[], 'fix', '#10b981');
 
-    // Saldo só na aba Márcio
+    // Saldo só na aba Márcio, com todos os cartões
+    if(banco==='all'){
     const saldoColor=saldo>=0?'#16a34a':'#dc2626';
     const saldoBg=saldo>=0?'#dcfce7':'#fee2e2';
     sections+=`<div style="background:${saldoBg};border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border:1px solid ${saldoColor}33;margin-bottom:14px">
@@ -597,10 +639,11 @@ function renderReport(){
       </div>
       <div style="font-size:20px;font-weight:700;color:${saldoColor}">${fmt(Math.abs(saldo))}</div>
     </div>`;
+    }
 
   } else {
-    sections+=cardSection('🟣 Nubank — Raíssa', m.rnu||[], 'rnu', '#db2777');
-    sections+=cardSection('⚫ C6 — Raíssa',     m.rc6||[], 'rc6', '#f97316');
+    if(banco!=='c6')sections+=cardSection('🟣 Nubank — Raíssa', m.rnu||[], 'rnu', '#db2777');
+    if(banco!=='nu')sections+=cardSection('⚫ C6 — Raíssa',     m.rc6||[], 'rc6', '#f97316');
   }
 
   document.getElementById('report').innerHTML=`
