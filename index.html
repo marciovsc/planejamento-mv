@@ -496,6 +496,9 @@ button{transition:transform .12s,filter .15s}
 .cmp-totais span{display:block;font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmp-totais b{display:block;font-size:14px;color:var(--text);margin-top:2px;white-space:nowrap}
 .cmp-totais .warn b{color:var(--warn)}
+.cmp-porque{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px dashed var(--warn);font-size:12px;color:var(--text2);display:flex;flex-direction:column;gap:4px}
+.cmp-porque b{color:var(--text)}
+.cmp-link{border:none;background:none;color:var(--accent-txt);font-weight:700;cursor:pointer;font-size:12px;padding:0 4px;text-decoration:underline;font-family:inherit}
 .cmp-cont{font-size:12px;color:var(--text2);margin-top:10px}
 .cmp-filtros{margin-bottom:10px}
 .cmp-card{overflow:hidden}
@@ -4307,6 +4310,10 @@ function renderImportar(){
   const estApp=new Map();
   (IMP.estornos||[]).forEach((e,i)=>{const a=R.soApp.find(a=>!mantido(a)&&![...estApp.values()].includes(a)&&Math.abs((+a.it.val||0)-e.compra.valor)<0.015);if(a)estApp.set(i,a);});
   const soApp=R.soApp.filter(a=>!mantido(a)&&![...estApp.values()].includes(a));
+  // "Por que a diferença?": o que está no app e foi mantido fora da fatura + centavos dos que batem
+  const mantidos=R.soApp.filter(a=>mantido(a));
+  const somaMant=mantidos.reduce((t,a)=>t+(+a.it.val||0),0);
+  const centavos=R.ok.reduce((t,x)=>t+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0);
   const totF=IMP.compras.reduce((t,r)=>t+r.valor,0)-R.ignoradas.reduce((t,x)=>t+x.r.valor,0);
   const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0);
   const dif=+(totF-totA).toFixed(2);
@@ -4367,10 +4374,12 @@ function renderImportar(){
       a?ladoA([a]):vazio('não lançado (certo)'),
       a?`<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover do app</button><button class="cmp-btn" onclick="impManter(${ref(a)})">É outra compra</button>`:'',a?formEd(a):'');});
   const estPend=linhasEst.filter((_,i)=>estApp.has(i));
+  const linhasMant=mantidos.map(a=>linha('ign','📌 Mantido por você · está no app, não nesta fatura',vazio('não está na fatura'),ladoA([a]),
+    `<button class="cmp-btn" onclick="impDesmanter(${ref(a)})">Voltar para pendências</button>${bEd(a)}`,formEd(a)));
   const linhasIgn=R.ignoradas.map(({r,ri})=>linha('ign','🙈 Ignorado por você',ladoF(r),vazio('—'),`<button class="cmp-btn" onclick="impRestaurar(${ri})">Restaurar</button>`));
 
   const f=IMP.filtro;
-  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='ign'?linhasIgn:f==='est'?linhasEst:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend,...linhasOk,...linhasEst.filter((_,i)=>!estApp.has(i)),...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend];
+  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='ign'?linhasIgn:f==='est'?linhasEst:f==='mant'?linhasMant:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend,...linhasOk,...linhasEst.filter((_,i)=>!estApp.has(i)),...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend];
   const pend=linhasDiv.length+linhasFalta.length+linhasSoApp.length+estPend.length;
   const chip=(v,rot)=>`<button class="bchip${f===v?' on':''}" onclick="IMP.filtro='${v}';IMP.editando=null;renderImportar()">${rot}</button>`;
   const opts=G.months.map((mo,i)=>`<option value="${i}"${i===IMP.mesIdx?' selected':''}>${escHtml(mo.name)}</option>`).join('');
@@ -4384,10 +4393,18 @@ function renderImportar(){
         <div><span>No app (${bancoNome})</span><b>${fmt(totA)}</b></div>
         <div class="${Math.abs(dif)<0.005?'ok':'warn'}"><span>Diferença</span><b>${Math.abs(dif)<0.005?'✓ R$ 0,00':(dif>0?'+':'')+fmt(dif)}</b></div>
       </div>
+      ${Math.abs(dif)>=0.005?`<div class="cmp-porque"><b>Por que a diferença?</b>
+        ${mantidos.length?`<div>📌 ${plural(mantidos.length,'lançamento mantido','lançamentos mantidos')} no app, fora desta fatura: <b>−${fmt(somaMant)}</b> <button class="cmp-link" onclick="IMP.filtro='mant';renderImportar()">ver</button></div>`:''}
+        ${Math.abs(centavos)>=0.005?`<div>🪙 Centavos de arredondamento nas que batem: <b>${centavos>0?'+':''}${fmt(centavos)}</b></div>`:''}
+        ${R.div.length?`<div>⚠️ Diferenças de valor: <b>${(()=>{const d=R.div.reduce((t,x)=>t+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0);return (d>0?'+':'')+fmt(d);})()}</b></div>`:''}
+        ${linhasFalta.length?`<div>➕ Faltam no app: <b>+${fmt(R.falta.reduce((t,x)=>t+x.r.valor,0))}</b></div>`:''}
+        ${soApp.length?`<div>❓ Só no app: <b>−${fmt(soApp.reduce((t,a)=>t+(+a.it.val||0),0))}</b></div>`:''}
+        ${estPend.length?`<div>↩️ Estornadas ainda lançadas no app: <b>−${fmt([...estApp.values()].reduce((t,a)=>t+(+a.it.val||0),0))}</b></div>`:''}
+      </div>`:''}
       <div class="cmp-cont">${pend?`<b>${plural(pend,'pendência','pendências')}</b> · `:'<b>✓ Tudo conferido</b> · '}✅ ${R.ok.length} batem</div>
       ${(R.ok.length||R.div.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
     </div>
-    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${linhasEst.length?chip('est',`↩️ Estornadas (${linhasEst.length})`):''}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
+    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${linhasEst.length?chip('est',`↩️ Estornadas (${linhasEst.length})`):''}${linhasMant.length?chip('mant',`📌 Mantidos (${linhasMant.length})`):''}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
     <div class="list-card cmp-card">
       <div class="cmp-cab"><div>FATURA</div><div>NO APP</div></div>
       ${lista.join('')||`<div class="empty">${f==='pend'?'🎉 Nenhuma pendência. A fatura bate com o app.':'Nada aqui.'}</div>`}
@@ -4443,6 +4460,7 @@ function impCorrigirParcela(i){
   avisoPropagacao(`✅ Parcela corrigida para ${p.n}/${p.t}`+(mudados?` e renumerada nos meses seguintes.`:'.'));
 }
 function impRemover(key,idx){impComMes(()=>delItem(key,idx));}
+function impDesmanter(key,idx){const m=G.months[IMP.mesIdx],k=confItemKey(key,m[key][idx]);m.impManter=(m.impManter||[]).filter(x=>x!==k);save();renderImportar();}
 function impManter(key,idx){const m=G.months[IMP.mesIdx];m.impManter=[...new Set([...(m.impManter||[]),confItemKey(key,m[key][idx])])];save();renderImportar();}
 function impAdicionarUm(ri){impAdicionar([ri]);}
 function impNaoEMesma(i){
