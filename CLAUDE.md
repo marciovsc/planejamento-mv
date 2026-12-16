@@ -46,6 +46,7 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 | `relatorio-mv.html` | Relatório para imprimir/compartilhar; lê os mesmos dados da nuvem. Filtros: mês, pessoa e **cartão** (Todos/Nubank/C6, `setBanco()`/`filtrarBanco()`, com fixos cobrados no cartão pela mesma regra de `bancoDoCartao`) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | App instalável (PWA) e funcionamento offline |
 | `nuvem/protecao-apps-script.gs` | Cópia do código implantado no Google Apps Script |
+| `nuvem/backup-semanal.gs` | Backup semanal (arquivo à parte no mesmo Apps Script): todo domingo ~23h copia os dados para `Backup Relatório Financeiro/AAAA-MM (Mês)/Backup DD-MM-AAAA a DD-MM-AAAA.json`; ligado com `instalarBackupSemanal()` |
 | `index_files/` | Cópia local do Chart.js (usada só nos testes) |
 | `limpar_html.py` | Script antigo de limpeza de quando o HTML era salvo pelo navegador; hoje praticamente não é mais necessário |
 
