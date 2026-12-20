@@ -4109,7 +4109,7 @@ function finalizarLeituraFatura(banco,compras,creditos,nome){
     if(i>=0){estornos.push({compra:compras[i],credito:c});compras.splice(i,1);creditos.splice(creditos.indexOf(c),1);}
   });
   IMP={banco,arquivo:nome,venc,mesIdx,compras,creditos,estornos,pessoa:{},marcados:{},parteR:{}};
-  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':(FINAL_PESSOA_PADRAO[banco]||{})[r.final]||'M';IMP.marcados[i]=true;});
+  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':r.forma?'M':(FINAL_PESSOA_PADRAO[banco]||{})[r.final]||'M';IMP.marcados[i]=true;});
   impSalvarSessao(true);calcularImportacao();goTab('importar');
 }
 function processarFaturaCSV(texto,nome){

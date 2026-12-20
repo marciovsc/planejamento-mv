@@ -101,7 +101,7 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 - Busca global: `renderBusca()`, `buscaResultados()`.
 - Importar fatura do **C6 e do Nubank** (aba `importar`, botão na Conferir). Nubank: `processarNubankCSV()` lê `date,title,amount`
   (data AAAA-MM-DD, valor "1.234,56" entre aspas, parcela no fim do título, "Pix no Crédito - "/"Boleto no Crédito - " no começo → `cartao` PIX_CREDITO/BOLETO_CREDITO);
-  arquivo `Nubank_AAAA-MM-DD.csv` = vencimento; o CSV oficial não traz cartão nem nome (pessoa sugerida: Márcio), mas aceita uma 4ª coluna opcional `card` com o final do cartão (arquivo gerado a partir do **Open Finance/Belvo**), e aí a pessoa vem de `FINAL_PESSOA_PADRAO.nu` (6239 → Márcio, 4133 → Raíssa). Casa com `mnu`, `rnu` e fixos do Nubank (`impKeys()`).
+  arquivo `Nubank_AAAA-MM-DD.csv` = vencimento; o CSV oficial não traz cartão nem nome (pessoa sugerida: Márcio), mas aceita uma 4ª coluna opcional `card` com o final do cartão (arquivo gerado a partir do **Open Finance/Belvo**), e aí a pessoa vem de `FINAL_PESSOA_PADRAO.nu` (6239 → Márcio, 4133 → Raíssa); Pix/boleto no crédito e NuPay sempre sugerem Márcio (o banco os registra no cartão 4133). Casa com `mnu`, `rnu` e fixos do Nubank (`impKeys()`).
   C6: `impArquivo()` lê o `.csv` ou o `.zip` com senha do e-mail
   (ZipCrypto + `DecompressionStream`, tudo no aparelho, senha nunca salva); `processarFaturaCSV()` lê as colunas do C6
   (`Data de Compra;Nome no Cartão;Final do Cartão;Categoria;Descrição;Parcela;…;Valor (em R$)`, valor com ponto);
