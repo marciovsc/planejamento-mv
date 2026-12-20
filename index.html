@@ -1900,7 +1900,7 @@ function delItem(key,idx){
     if(!M()._deletados.includes(registro)) M()._deletados.push(registro);
   }
   let copias=[];
-  if(it&&(it.recorrente||key==='fix')){
+  if(it&&(it.recorrente||key==='fix'||isParcelado(it))){
     copias=copiasRecorrenteSeguintes(key,it.desc,G.current);
     const oque=key==='fix'?'fixo':isParcelado(it)?'parcelado':'recorrente';
     if(copias.length&&!confirm(`"${descDisplay(it.desc)}" é ${oque}.\n\nApagar também dos ${plural(copias.length,'mês seguinte','meses seguintes')}?\n\nOK = apagar de todos · Cancelar = só deste mês`))copias=[];
@@ -3213,7 +3213,9 @@ function copiasRecorrenteSeguintes(key,desc,mesOrigemIdx){
   return res;
 }
 function removerCopias(key,copias){
-  copias.forEach(({i,it})=>{const l=G.months[i][key];const k=l.indexOf(it);if(k>=0)l.splice(k,1);});
+  copias.forEach(({i,it})=>{const l=G.months[i][key];const k=l.indexOf(it);if(k>=0)l.splice(k,1);
+    // parcela apagada: marca no mês para o reparo de parcelas não recriar
+    if(isParcelado(it)&&!it.recorrente){const mo=G.months[i];if(!mo._deletados)mo._deletados=[];const r=key+'|'+it.desc;if(!mo._deletados.includes(r))mo._deletados.push(r);}});
 }
 function propagarParcelas(key,item,mesOrigemIdx){
   let descAtual=item.desc;
