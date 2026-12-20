@@ -78,6 +78,12 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
   - Use `bancoDoCartao(cod)` para saber o banco de qualquer lançamento ou fixo. `null` = fora do cartão.
 - Painel: **Gastos = Nubank MV + C6 MV + Fixos fora do cartão** (os fixos cobrados no cartão já estão dentro dos quadros dos bancos).
 
+## Open Finance (conector Belvo, no Claude)
+
+- Nubank e C6 estão conectados no Belvo (panorama.belvo.com). O Claude lê faturas e compras pelo conector e gera um CSV no formato do Nubank (`date,title,amount,card`) ou do C6 para o Márcio importar em **Importar fatura**. O app em si não acessa o banco.
+- Cada compra traz o final do cartão, a parcela (`installment_identifier`/`number_of_installments`), a fatura prevista (`bill_forecast_date`) e se foi via NuPay. As parcelas futuras também aparecem: filtrar pela fatura desejada.
+- Atualizar (`refresh_connection`) gasta uma cota mensal do banco: usar só quando precisar.
+
 ## Nuvem
 
 - `CLOUD_URL` (Apps Script) com `GET` para ler e `POST` (texto JSON) para gravar.
@@ -95,14 +101,14 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 - Busca global: `renderBusca()`, `buscaResultados()`.
 - Importar fatura do **C6 e do Nubank** (aba `importar`, botão na Conferir). Nubank: `processarNubankCSV()` lê `date,title,amount`
   (data AAAA-MM-DD, valor "1.234,56" entre aspas, parcela no fim do título, "Pix no Crédito - "/"Boleto no Crédito - " no começo → `cartao` PIX_CREDITO/BOLETO_CREDITO);
-  arquivo `Nubank_AAAA-MM-DD.csv` = vencimento; não traz cartão nem nome, então a pessoa sugerida é Márcio. Casa com `mnu`, `rnu` e fixos do Nubank (`impKeys()`).
+  arquivo `Nubank_AAAA-MM-DD.csv` = vencimento; o CSV oficial não traz cartão nem nome (pessoa sugerida: Márcio), mas aceita uma 4ª coluna opcional `card` com o final do cartão (arquivo gerado a partir do **Open Finance/Belvo**), e aí a pessoa vem de `FINAL_PESSOA_PADRAO.nu` (6239 → Márcio, 4133 → Raíssa). Casa com `mnu`, `rnu` e fixos do Nubank (`impKeys()`).
   C6: `impArquivo()` lê o `.csv` ou o `.zip` com senha do e-mail
   (ZipCrypto + `DecompressionStream`, tudo no aparelho, senha nunca salva); `processarFaturaCSV()` lê as colunas do C6
   (`Data de Compra;Nome no Cartão;Final do Cartão;Categoria;Descrição;Parcela;…;Valor (em R$)`, valor com ponto);
   nome do arquivo `Fatura_AAAA-MM-DD.csv` = vencimento, logo lançamentos do mês anterior. `calcularImportacao()` casa cada
   compra com `mc6`, `rc6` e fixos do C6, inclusive **compras divididas** (uma linha da fatura = Márcio + Raíssa somados).
   O cartão usado não decide quem pagou; para lançamentos novos a pessoa sugerida vem do nome no cartão e de
-  `FINAL_PESSOA_PADRAO` (1507 → Márcio, 8861 → Raíssa), e dá para trocar ou dividir na lista. Valores negativos
+  `FINAL_PESSOA_PADRAO.c6` (1507 → Márcio, 8861 → Raíssa), e dá para trocar ou dividir na lista. Valores negativos
   (pagamentos/estornos) não entram; **compra + estorno do mesmo valor** se anulam e vão para "↩️ Estornadas" (fora do total); se houver
   lançamento sobrando no app com esse valor, aparece ao lado com "Remover do app". Nada é gravado até tocar em "Marcar conferência" ou "Adicionar selecionados".
 - Conferência **lado a lado** (resultado do Importar fatura, `renderImportar()`): cada linha mostra fatura × app, com filtros
