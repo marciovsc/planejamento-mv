@@ -311,7 +311,7 @@ function catByID(id){return CATS.find(c=>c.id===id)||{id:'outros',label:'Outros'
 
 const SK='gastos_mv';
 const CLOUD_URL='https://script.google.com/macros/s/AKfycbyIgx5yPBXXTcM0iNAy7D31DeWjhTjr7Ap1RKOqG6s2pX7cdV89VKxsyQNLlaVdwfzE1g/exec';
-const fmt=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt=v=>(Number(v)<=-0.005?'−':'')+'R$ '+Math.abs(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sum=a=>(a||[]).reduce((t,i)=>t+(+i.val||0),0);
 const isParc=it=>/\d+-\d+/.test(it.desc);
 
