@@ -84,6 +84,15 @@ sincronizados numa "nuvem" feita com Google Apps Script + Google Drive.
 - Cada compra traz o final do cartão, a parcela (`installment_identifier`/`number_of_installments`), a fatura prevista (`bill_forecast_date`) e se foi via NuPay. As parcelas futuras também aparecem: filtrar pela fatura desejada.
 - O arquivo gerado só traz as compras do período (as parcelas antigas exigiriam centenas de registros). Na conferência, arquivo Nubank com coluna `card` = parcial: lançamentos do app com parcela 2 em diante que não casaram vão para "📦 Parcelas de compras anteriores" (filtro `ant`), fora do total "No app" e da diferença, com a "fatura completa estimada" (fatura + anteriores) para comparar com o app do banco.
 - Atualizar (`refresh_connection`) gasta uma cota mensal do banco: usar só quando precisar.
+- **O Open Finance pode não trazer tudo.** Caso confirmado: "Pix no Crédito - José Alexandre… 1/6" (R$ 124,99, 11/12/2026)
+  aparece no app do Nubank mas nunca veio pelo Belvo, enquanto outros lançamentos do mesmo dia vieram. Outros Pix parcelados
+  vieram normalmente, então a falha é pontual. Consequências:
+  - Lançamento do app (sobretudo Pix no crédito parcelado) que não aparece no arquivo gerado pelo Open Finance **não** deve ser
+    apagado sem o Márcio conferir no app do Nubank.
+  - Se a fatura completa estimada não bater com o valor do app do banco, a diferença pode ser um lançamento que o Open Finance
+    não enviou, não só compras posteriores à última atualização.
+  - Para fechar a fatura de vez, a fonte mais confiável é o CSV oficial do Nubank (Fatura → botão de compartilhar) ou a fatura
+    já fechada; o Open Finance serve para conferências rápidas no meio do mês.
 
 ## Nuvem
 
