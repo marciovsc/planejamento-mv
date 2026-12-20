@@ -4315,9 +4315,10 @@ function renderImportar(){
   // estornos: se houver lançamento sobrando no app com o mesmo valor, ele aparece ao lado (provavelmente deve sair)
   const estApp=new Map();
   (IMP.estornos||[]).forEach((e,i)=>{const a=R.soApp.find(a=>!mantido(a)&&![...estApp.values()].includes(a)&&Math.abs((+a.it.val||0)-e.compra.valor)<0.015);if(a)estApp.set(i,a);});
-  // Arquivo do Open Finance (Nubank com o final do cartão) só traz as compras do período: as parcelas 2, 3… de
-  // compras anteriores que estão no app não são diferença; ficam em "Parcelas de compras anteriores", fora do total.
-  const parcial=IMP.banco==='nu'&&IMP.compras.some(r=>r.final);
+  // Arquivo do Open Finance (Nubank com o final do cartão, ou qualquer arquivo com "OpenFinance" no nome, como o do C6)
+  // só traz as compras do período: as parcelas 2, 3… de compras anteriores que estão no app não são diferença;
+  // ficam em "Parcelas de compras anteriores", fora do total.
+  const parcial=(IMP.banco==='nu'&&IMP.compras.some(r=>r.final))||/open.?finance/i.test(IMP.arquivo||'');
   const ehAnterior=a=>{if(!parcial)return false;const p=String(a.it.desc||'').match(/(\d+)-(\d+)\s*$/);return !!p&&+p[1]>=2;};
   const anteriores=R.soApp.filter(a=>ehAnterior(a)&&![...estApp.values()].includes(a));
   const somaAnt=anteriores.reduce((t,a)=>t+(+a.it.val||0),0);
