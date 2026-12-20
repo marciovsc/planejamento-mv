@@ -187,6 +187,10 @@ canvas{display:block}
 .item-right{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .item-val{font-size:13px;font-weight:600;color:var(--text)}
 .item-val.pos{color:var(--in)}
+.tag-estorno{font-size:10px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--ok-bg);color:var(--in)}
+#fields-gasto.modo-estorno .so-gasto{display:none!important}
+.so-estorno{display:none}
+#fields-gasto.modo-estorno .so-estorno{display:block}
 .item-actions{display:flex;gap:5px;flex:0 0 auto}
 .act-btn{border:none;cursor:pointer;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 32px}
 .act-btn.edit{background:var(--c6-bg)}
@@ -1306,7 +1310,7 @@ function repararParcelas(data){
     const origem=data.months[i];
     for(const key of ['mnu','mc6','rnu','rc6']){
       for(const it of (origem[key]||[])){
-        if(!isParcelado(it)||it.recorrente)continue;
+        if(!isParcelado(it)||it.recorrente||it._semProximas)continue;
         let descAtual=it.desc;
         for(let j=i+1;j<data.months.length;j++){
           const proxDesc=nextParcel(descAtual);
@@ -1357,7 +1361,8 @@ window.addEventListener('load',()=>{
   loadFromCloud();
 });
 function M(){return G.months[G.current];}
-const fmt=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt=v=>(Number(v)<=-0.005?'−':'')+'R$ '+Math.abs(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const ehEstorno=it=>!!it&&(it.estorno||(+it.val||0)<0);
 const fmtS=v=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sum=a=>(a||[]).reduce((t,i)=>t+(+i.val||0),0);
 const sumSemReembolso=a=>(a||[]).filter(i=>i.cat!=='reembolso').reduce((t,i)=>t+(+i.val||0),0);
@@ -1567,10 +1572,11 @@ function itemRow(it,i,key){
           ${(()=>{const pm=it.desc.match(/(\d+)-(\d+)/);const parc=pm?`${pm[1]}/${pm[2]}`:null;if(it.data&&parc)return`<span style="display:inline-flex;align-items:center;border-radius:8px;overflow:hidden;background:rgba(var(--ink-rgb),.05)"><span style="font-size:12px;color:var(--text2);padding:3px 9px">${it.data}</span><span style="width:1px;background:var(--border);align-self:stretch"></span><span style="font-size:11px;font-weight:700;color:var(--blue-txt);padding:3px 9px;background:rgba(37,99,235,.18)">${parc}</span></span>`;if(parc)return`<span style="display:inline-flex;align-items:center;border-radius:8px;overflow:hidden;background:rgba(37,99,235,.18)"><span style="font-size:11px;font-weight:700;color:var(--blue-txt);padding:3px 9px">${parc}</span></span>`;if(it.data)return`<span style="font-size:11px;color:#64748b">${it.data}</span>`;return'';})()}
           ${it.cartao?`<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:6px;background:var(--chip-bg);color:${it.cartao==='NUPAY'?'#a78bfa':it.cartao==='PIX_CREDITO'?'#14b8a6':String(it.cartao).startsWith('BOLETO_CREDITO')?'#ca8a04':'var(--text2)'}">${cartaoLabel(it.cartao)}</span>`:''}
           ${cat?`<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:6px;background:${cat.color}22;color:${cat.color}">${cat.emoji} ${cat.label}</span>`:''}
+          ${ehEstorno(it)?'<span class="tag-estorno">↩️ Estorno</span>':''}
         </div>
       </div>
       <div class="item-right">
-        <span class="item-val">${fmt(it.val)}</span>
+        <span class="item-val${ehEstorno(it)?' pos':''}">${fmt(it.val)}</span>
         <div class="item-actions">
           <button class="act-btn edit" onclick="startEdit('${key}',${i})">✏️</button>
           <button class="act-btn del" onclick="confirmDel('${key}',${i})">🗑️</button>
@@ -1673,10 +1679,36 @@ function startEdit(key,idx){
     <select id="ei-cat" style="width:130px;flex:0 0 130px;padding:8px 8px;font-size:12px"><option value="">Categoria</option>${catOpts}</select>
     ${banco?`<select id="ei-cartao" style="width:110px;flex:0 0 110px;padding:8px 8px;font-size:12px">${cartaoOpts}</select>`:''}
     ${canRec?`<button id="ei-rec-btn" onclick="toggleEditRec()" style="flex:0 0 auto;padding:6px 10px;border-radius:8px;border:2px solid ${isRec?'var(--nu)':'var(--border)'};background:${isRec?'var(--nu-bg)':'var(--surface2)'};color:${isRec?'var(--nu-txt)':'var(--text3)'};font-size:12px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;white-space:nowrap">${isRec?'🔄 Recorrente':'🔄 Normal'}</button>`:''}
+    ${banco&&(+it.val||0)>0&&!ehEstorno(it)?`<button onclick="estornarItem('${key}',${idx})" title="Lançar estorno desta compra" style="flex:0 0 auto;padding:6px 10px;border-radius:8px;border:2px solid var(--border);background:var(--surface2);color:var(--in);font-size:12px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;white-space:nowrap">↩️ Estornar</button>`:''}
     <button class="btn-ok" onclick="saveEdit()">Ok</button>
     <button class="btn-cancel" onclick="cancelEdit()">✕</button>
   </div>`;
   window._editRec=isRec;
+}
+// Estorno: crédito devolvido pelo banco no cartão. Fica como lançamento com valor negativo (estorno:true) na mesma
+// lista (pessoa/banco), abatendo do total do mês, do mesmo jeito que aparece na fatura.
+function _hojeDDMM(){const d=new Date();return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');}
+function estornarItem(key,idx){
+  const it=M()[key][idx];if(!it)return;
+  const base=descDisplay(it.desc).trim();
+  const txt=prompt(`↩️ Estorno de "${base}" (${fmt(it.val)})\n\nQual valor foi devolvido? (pode ser parcial)`,String((+it.val).toFixed(2)).replace('.',','));
+  if(txt===null)return;
+  const v=parseFloat(String(txt).replace(/\./g,'').replace(',','.'));
+  if(isNaN(v)||v<=0){alert('Valor inválido.');return;}
+  const est={desc:'Estorno '+base,val:-+v.toFixed(2),data:_hojeDDMM(),estorno:true};
+  if(it.cat){est.cat=it.cat;est._catManual=true;}
+  if(it.cartao)est.cartao=it.cartao;
+  M()[key].push(est);
+  // compra parcelada: o banco costuma cancelar as parcelas que faltam
+  let nCanc=0;
+  if(isParcelado(it)&&!it.recorrente){
+    const copias=copiasRecorrenteSeguintes(key,it.desc,G.current);
+    if(confirm(`"${base}" é parcelada.\n\nCancelar também as parcelas seguintes${copias.length?` (${plural(copias.length,'mês seguinte','meses seguintes')})`:''}?\n\nOK = cancelar as próximas · Cancelar = manter as próximas`)){
+      it._semProximas=true;removerCopias(key,copias);nCanc=copias.length;
+    }
+  }
+  editState={key:null,idx:null};save();renderAll();
+  avisoPropagacao(`↩️ Estorno de ${fmt(v)} lançado em ${M().name} para "${base}".`+(nCanc?` Parcelas seguintes canceladas (${plural(nCanc,'mês','meses')}).`:'')+`\n\nSe ele cair na fatura de outro mês, apague daqui e lance pelo Novo lançamento → ↩️ Estorno no mês certo.`);
 }
 function toggleEditRec(){
   window._editRec=!window._editRec;
@@ -2247,11 +2279,13 @@ function renderAdd(){
         <div style="display:flex;gap:8px">
           <button id="btn-tipo-gasto" onclick="setTipoLanc('gasto')" style="flex:1;padding:11px;border-radius:10px;border:2px solid var(--nu);background:var(--nu);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">💸 Gasto</button>
           <button id="btn-tipo-entrada" onclick="setTipoLanc('entrada')" style="flex:1;padding:11px;border-radius:10px;border:2px solid var(--border);background:var(--surface2);color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">💵 Entrada</button>
+          <button id="btn-tipo-estorno" onclick="setTipoLanc('estorno')" style="flex:1;padding:11px;border-radius:10px;border:2px solid var(--border);background:var(--surface2);color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">↩️ Estorno</button>
         </div>
       </div>
 
       <div id="fields-gasto">
-        <div class="form-section">💸 Novo gasto</div>
+        <div class="form-section" id="gasto-titulo">💸 Novo gasto</div>
+        <div class="sim-hint so-estorno" style="margin:0 0 10px">Valor devolvido pelo banco no cartão. Entra como crédito e abate do total do mês, como na fatura.</div>
         <div class="row2">
           <div class="fg"><label class="flabel">Pessoa</label><select id="f-pessoa" onchange="toggleDivisao()"><option>Márcio</option><option>Raíssa</option></select></div>
           <div class="fg"><label class="flabel">Banco</label><select id="f-tipo" onchange="toggleVenc();atualizaCartaoSelect()"><option value="nu">🟣 Nubank</option><option value="c6">⚫ C6</option><option value="fix">🏠 Fixo</option></select></div>
@@ -2263,16 +2297,16 @@ function renderAdd(){
         <div class="fg"><label class="flabel">Descrição</label><input id="f-desc" placeholder="Nome do gasto"></div>
         <div class="fg"><label class="flabel">Categoria</label><select id="f-cat">${catSelectOptions('')}</select></div>
         <div class="row2">
-          <div class="fg"><label class="flabel">Valor da parcela (R$)</label><input type="number" id="f-val" placeholder="0,00" step="0.01" oninput="calcParcela();atualizaDivisao()"></div>
+          <div class="fg"><label class="flabel" id="lbl-val">Valor da parcela (R$)</label><input type="number" id="f-val" placeholder="0,00" step="0.01" oninput="calcParcela();atualizaDivisao()"></div>
           <div class="fg"><label class="flabel">Data</label><input id="f-data" placeholder="dd/mm"></div>
         </div>
-        <div class="row2">
+        <div class="row2 so-gasto">
           <div class="fg"><label class="flabel">Parcela atual</label><input type="number" id="f-parc-atual" placeholder="ex: 1" min="1" oninput="calcParcela()"></div>
           <div class="fg"><label class="flabel">Total parcelas</label><input type="number" id="f-parc-total" placeholder="ex: 12" min="1" oninput="calcParcela();atualizaDivisao()"></div>
         </div>
-        <div id="parc-preview" class="parc-preview"></div>
-        <div class="fg" id="fg-venc" style="display:none"><label class="flabel">Dia de vencimento</label><input type="number" id="f-venc" placeholder="ex: 10" min="1" max="31"></div>
-        <div class="fg" id="fg-rec">
+        <div class="so-gasto"><div id="parc-preview" class="parc-preview"></div></div>
+        <div class="fg so-gasto" id="fg-venc" style="display:none"><label class="flabel">Dia de vencimento</label><input type="number" id="f-venc" placeholder="ex: 10" min="1" max="31"></div>
+        <div class="fg so-gasto" id="fg-rec">
           <div class="flabel">Tipo de cobrança</div>
           <div style="display:flex;gap:8px">
             <button id="btn-rec-nao" onclick="setRec(false)" style="flex:1;padding:10px;border-radius:10px;border:2px solid var(--nu);background:var(--nu);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">💳 Normal</button>
@@ -2282,7 +2316,7 @@ function renderAdd(){
         </div>
 
         <!-- DIVISÃO COM RAÍSSA -->
-        <div class="fg" id="fg-divisao" style="display:none">
+        <div class="fg so-gasto" id="fg-divisao" style="display:none">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
             <div class="flabel" style="margin-bottom:0">✂️ Dividir com Raíssa</div>
             <button id="btn-dividir" onclick="toggleDivisaoAtiva()" style="padding:6px 14px;border-radius:8px;border:2px solid var(--border);background:var(--surface2);color:var(--text2);font-size:12px;font-weight:600;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">Ativar</button>
@@ -2305,7 +2339,7 @@ function renderAdd(){
           </div>
         </div>
 
-        <button class="btn-submit" onclick="addGasto()">Adicionar gasto</button>
+        <button class="btn-submit" id="btn-add-gasto" onclick="addGasto()">Adicionar gasto</button>
       </div>
 
       <div id="fields-entrada" style="display:none">
@@ -2433,17 +2467,19 @@ function atualizaPreviewDivisao(){
 
 function setTipoLanc(tipo){
   window._tipoLanc=tipo;
-  const btnGasto=document.getElementById('btn-tipo-gasto');const btnEntrada=document.getElementById('btn-tipo-entrada');
+  const cores={gasto:'var(--nu)',entrada:'#16a34a',estorno:'var(--in)'};
+  ['gasto','entrada','estorno'].forEach(t=>{const b=document.getElementById('btn-tipo-'+t);if(!b)return;
+    if(t===tipo){b.style.background=cores[t];b.style.color='#fff';b.style.borderColor=cores[t];}
+    else{b.style.background='var(--surface2)';b.style.color='var(--text2)';b.style.borderColor='var(--border)';}});
   const fieldsGasto=document.getElementById('fields-gasto');const fieldsEntrada=document.getElementById('fields-entrada');
-  if(tipo==='gasto'){
-    btnGasto.style.background='var(--nu)';btnGasto.style.color='#fff';btnGasto.style.borderColor='var(--nu)';
-    btnEntrada.style.background='var(--surface2)';btnEntrada.style.color='var(--text2)';btnEntrada.style.borderColor='var(--border)';
-    fieldsGasto.style.display='block';fieldsEntrada.style.display='none';
-  }else{
-    btnEntrada.style.background='#16a34a';btnEntrada.style.color='#fff';btnEntrada.style.borderColor='#16a34a';
-    btnGasto.style.background='var(--surface2)';btnGasto.style.color='var(--text2)';btnGasto.style.borderColor='var(--border)';
-    fieldsGasto.style.display='none';fieldsEntrada.style.display='block';
-  }
+  fieldsGasto.style.display=tipo==='entrada'?'none':'block';fieldsEntrada.style.display=tipo==='entrada'?'block':'none';
+  const est=tipo==='estorno';
+  fieldsGasto.classList.toggle('modo-estorno',est);
+  const tit=document.getElementById('gasto-titulo');if(tit)tit.textContent=est?'↩️ Novo estorno':'💸 Novo gasto';
+  const lbl=document.getElementById('lbl-val');if(lbl)lbl.textContent=est?'Valor devolvido (R$)':'Valor da parcela (R$)';
+  const btn=document.getElementById('btn-add-gasto');if(btn)btn.textContent=est?'Adicionar estorno':'Adicionar gasto';
+  const desc=document.getElementById('f-desc');if(desc)desc.placeholder=est?'Ex.: Estorno Amazon':'Nome do gasto';
+  if(est){const t=document.getElementById('f-tipo');if(t&&t.value==='fix'){t.value='nu';toggleVenc();}}
 }
 
 function renderMeses(){
@@ -3246,6 +3282,19 @@ function addGasto(){
   const venc=tipo==='fix'?(document.getElementById('f-venc')?.value.trim()||''):'';
   const recorrente=tipo!=='fix'&&(window._recorrente||false);
   if(!desc||isNaN(valTotal)||valTotal<=0)return;
+  // -- ESTORNO: crédito no cartão (valor negativo), sem parcelas, recorrência ou divisão --
+  if(window._tipoLanc==='estorno'){
+    if(tipo==='fix'){alert('Estorno é para lançamentos do Nubank ou do C6.');return;}
+    const key=pessoa==='Márcio'?(tipo==='nu'?'mnu':'mc6'):(tipo==='nu'?'rnu':'rc6');
+    const item={desc:/estorno/i.test(desc)?desc:'Estorno '+desc,val:-+valTotal.toFixed(2),data,estorno:true};
+    if(cat){item.cat=cat;item._catManual=true;}
+    if(cartao)item.cartao=cartao;
+    M()[key].push(item);save();renderAll();
+    ['f-desc','f-val','f-data','f-cat'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+    const t=document.getElementById('toast-g');
+    if(t){t.textContent=`↩️ Estorno de ${fmt(valTotal)} lançado (${pessoa}, ${tipo==='nu'?'Nubank':'C6'})`;t.style.display='block';setTimeout(()=>{t.style.display='none';},3000);}
+    return;
+  }
 
   const isParc=pTotal>1;
   const sufixo=isParc?(pAtual&&pTotal?' '+pAtual+'-'+pTotal:' 1-'+pTotal):'';
@@ -3357,7 +3406,7 @@ function criarMesInteligente(name){
     const result=[];
     for(const it of items){
       if(it.recorrente){result.push({...it,data:''});}
-      else if(isParcelado(it)){const novaDesc=nextParcel(it.desc);if(novaDesc){result.push({...it,desc:novaDesc,data:''}); }}
+      else if(isParcelado(it)&&!it._semProximas){const novaDesc=nextParcel(it.desc);if(novaDesc){result.push({...it,desc:novaDesc,data:''}); }}
     }
     return result;
   }
@@ -4179,8 +4228,10 @@ function impChaveLinha(r){
 function impKeys(){return IMP&&IMP.banco==='nu'?{M:'mnu',R:'rnu'}:{M:'mc6',R:'rc6'};}
 function calcularImportacao(){
   const m=G.months[IMP.mesIdx],K=impKeys();
-  const app=[...(m[K.M]||[]).map((it,idx)=>({key:K.M,it,idx})),...(m[K.R]||[]).map((it,idx)=>({key:K.R,it,idx})),
+  const todosApp=[...(m[K.M]||[]).map((it,idx)=>({key:K.M,it,idx})),...(m[K.R]||[]).map((it,idx)=>({key:K.R,it,idx})),
     ...(m.fix||[]).map((it,idx)=>({key:'fix',it,idx})).filter(x=>bancoDoCartao(x.it.cartao)===IMP.banco)];
+  // Estornos lançados no app (valor negativo) casam com os créditos da fatura que não são pagamento
+  const app=todosApp.filter(a=>!ehEstorno(a.it)),estApp=todosApp.filter(a=>ehEstorno(a.it));
   const parcApp=it=>{const p=String(it.desc||'').match(/(\d+)-(\d+)\s*$/);return p?{n:+p[1],t:+p[2]}:null;};
   const info=(r,a)=>{const pa=parcApp(a.it);const parcOk=!!(r.parc&&pa&&r.parc.n===pa.n&&r.parc.t===pa.t);
     return {s:_sim(r.desc,a.it.desc),parcOk,parcRuim:!!(r.parc&&pa&&!parcOk),dataOk:(a.it.data||'')===r.data};};
@@ -4244,8 +4295,18 @@ function calcularImportacao(){
   });
   res.falta=IMP.compras.map((r,ri)=>({r,ri})).filter(x=>!usadoR.has(x.ri));
   res.soApp=app.filter((a,ai)=>!usadoA.has(ai));
+  // estornos: crédito da fatura (não pagamento) × lançamento de estorno no app, pelo valor (e nome, se der)
+  const credEst=(IMP.creditos||[]).map((c,ci)=>({c,ci})).filter(x=>ehCreditoEstorno(x.c));
+  const pares=[];credEst.forEach(x=>estApp.forEach((a,ai)=>{const dv=Math.abs(Math.abs(+a.it.val||0)-x.c.valor);
+    if(dv<0.015)pares.push({ci:x.ci,ai,score:_sim(x.c.desc,a.it.desc)+((a.it.data||'')===x.c.data?0.5:0)});}));
+  pares.sort((a,b)=>b.score-a.score);
+  const uC=new Set(),uA=new Set();res.estOk=[];
+  pares.forEach(p=>{if(uC.has(p.ci)||uA.has(p.ai))return;uC.add(p.ci);uA.add(p.ai);res.estOk.push({c:IMP.creditos[p.ci],ci:p.ci,a:estApp[p.ai]});});
+  res.estFalta=credEst.filter(x=>!uC.has(x.ci));
+  res.soApp.push(...estApp.filter((a,ai)=>!uA.has(ai)));
   IMP.res=res;
 }
+function ehCreditoEstorno(c){return !/pagamento|pagto|pgto|inclus[aã]o de pag|pag(\.|amento)? fatura|saldo|ajuste de pag/i.test(semAcento(String(c&&c.desc||'')));}
 function _catDoBanco(cb,desc){
   const g=guessCat(desc);if(g)return g;const c=semAcento(cb);
   const regras=[['supermerc','alimentacao'],['restaur','alimentacao'],['aliment','alimentacao'],['padaria','alimentacao'],['posto','transporte'],['combust','transporte'],['transport','transporte'],['estacion','transporte'],
@@ -4258,10 +4319,22 @@ function impMarcarConferencia(){
   const m=G.months[IMP.mesIdx];const conf=Object.assign({},m.conf||{});
   IMP.res.ok.forEach(x=>x.as.forEach(a=>{conf[confItemKey(a.key,a.it)]='ok';}));
   IMP.res.div.forEach(x=>x.as.forEach(a=>{conf[confItemKey(a.key,a.it)]='div';}));
+  (IMP.res.estOk||[]).forEach(x=>{conf[confItemKey(x.a.key,x.a.it)]='ok';});
   m.conf=conf;save();renderImportar();
   avisoPropagacao(`✅ Conferência de ${m.name}: ${plural(IMP.res.ok.length,'compra conferida','compras conferidas')}`+(IMP.res.div.length?` e ${plural(IMP.res.div.length,'divergência marcada','divergências marcadas')}`:'')+'.');
 }
 function impParteR(ri){const r=IMP.compras[ri];const v=IMP.parteR[ri];return v!=null&&isFinite(v)?Math.min(r.valor,Math.max(0,v)):+(r.valor/2).toFixed(2);}
+function impAdicionarEstorno(ci){
+  const c=IMP.creditos[ci];if(!c)return;const m=G.months[IMP.mesIdx],K=impKeys();
+  const key=(IMP.pessoaEst||{})[ci]==='R'?K.R:K.M;
+  const nome=toCapitalize(String(c.desc||'').replace(/^\s*estorno\s*(de|-)?\s*/i,'').trim());
+  const item={desc:'Estorno'+(nome?' '+nome:''),val:-+c.valor.toFixed(2),data:c.data||'',estorno:true};
+  const cartoesBanco=getCartoes(IMP.banco).map(x=>x.digitos);if(c.final&&cartoesBanco.includes(c.final))item.cartao=c.final;
+  (m[key]||(m[key]=[])).push(item);
+  const conf=Object.assign({},m.conf||{});conf[confItemKey(key,item)]='ok';m.conf=conf;
+  save();renderImportar();
+  avisoPropagacao(`↩️ Estorno de ${fmt(c.valor)} lançado em ${m.name} (${key===K.R?'Raíssa':'Márcio'}).`);
+}
 function impAdicionar(lista){
   const m=G.months[IMP.mesIdx];
   const sel=lista?IMP.res.falta.filter(x=>lista.includes(x.ri)):IMP.res.falta;
@@ -4327,8 +4400,12 @@ function renderImportar(){
   const mantidos=R.soApp.filter(a=>mantido(a)&&!ehAnterior(a));
   const somaMant=mantidos.reduce((t,a)=>t+(+a.it.val||0),0);
   const centavos=R.ok.reduce((t,x)=>t+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0);
-  const totF=IMP.compras.reduce((t,r)=>t+r.valor,0)-R.ignoradas.reduce((t,x)=>t+x.r.valor,0);
-  const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0)-somaAnt;
+  // estornos da fatura (créditos que não são pagamento) abatem do total, como no banco
+  const somaEstF=R.estOk.reduce((t,x)=>t+x.c.valor,0)+R.estFalta.reduce((t,x)=>t+x.c.valor,0);
+  const totF=IMP.compras.reduce((t,r)=>t+r.valor,0)-R.ignoradas.reduce((t,x)=>t+x.r.valor,0)-somaEstF;
+  const totA=[...R.ok,...R.div].reduce((t,x)=>t+x.as.reduce((u,a)=>u+(+a.it.val||0),0),0)+R.soApp.reduce((t,a)=>t+(+a.it.val||0),0)-somaAnt
+    +R.estOk.reduce((t,x)=>t+(+x.a.it.val||0),0);
+  const sinal=v=>(v>=0.005?'+':'')+fmt(v);
   const dif=+(totF-totA).toFixed(2);
   const quem=a=>a.key===K.R?'💜 Raíssa':a.key==='fix'?'🏠 Fixo':'👤 Márcio';
   const parcA=it=>{const p=String(it.desc||'').match(/(\d+)-(\d+)\s*$/);return p?`<span class="busca-parc">${p[1]}/${p[2]}</span>`:'';};
@@ -4387,14 +4464,21 @@ function renderImportar(){
       a?ladoA([a]):vazio('não lançado (certo)'),
       a?`<button class="cmp-btn neg" onclick="impRemover(${ref(a)})">🗑️ Remover do app</button><button class="cmp-btn" onclick="impManter(${ref(a)})">É outra compra</button>`:'',a?formEd(a):'');});
   const estPend=linhasEst.filter((_,i)=>estApp.has(i));
+  const ladoC=c=>`<div class="cmp-desc">↩️ ${escHtml(c.desc)}</div><div class="cmp-meta">${escHtml(c.data||'')}${c.final?' · '+escHtml(c.final):''}</div><div class="cmp-val" style="color:var(--in)">${fmt(-c.valor)}</div>`;
+  const linhasEstOk=R.estOk.map(x=>linha('ok','✅ Estorno bate',ladoC(x.c),ladoA([x.a]),''));
+  if(!IMP.pessoaEst)IMP.pessoaEst={};
+  const linhasEstFalta=R.estFalta.map(({c,ci})=>{
+    const p=IMP.pessoaEst[ci]||(IMP.pessoaEst[ci]=(FINAL_PESSOA_PADRAO[IMP.banco]||{})[c.final]||'M');
+    return linha('falta','↩️ Estorno na fatura · falta no app',ladoC(c),vazio('não lançado'),
+      `<button class="bchip${p==='M'?' on':''}" onclick="IMP.pessoaEst[${ci}]='M';renderImportar()">👤 Márcio</button><button class="bchip${p==='R'?' on':''}" onclick="IMP.pessoaEst[${ci}]='R';renderImportar()">💜 Raíssa</button><button class="cmp-btn pri" onclick="impAdicionarEstorno(${ci})">➕ Lançar estorno</button>`);});
   const linhasMant=mantidos.map(a=>linha('ign','📌 Mantido por você · está no app, não nesta fatura',vazio('não está na fatura'),ladoA([a]),
     `<button class="cmp-btn" onclick="impDesmanter(${ref(a)})">Voltar para pendências</button>${bEd(a)}`,formEd(a)));
   const linhasAnt=anteriores.map(a=>linha('ign','📦 Parcela de compra anterior · não vem no arquivo do Open Finance',vazio('fora do arquivo'),ladoA([a]),`${bEd(a)}`,formEd(a)));
   const linhasIgn=R.ignoradas.map(({r,ri})=>linha('ign','🙈 Ignorado por você',ladoF(r),vazio('—'),`<button class="cmp-btn" onclick="impRestaurar(${ri})">Restaurar</button>`));
 
   const f=IMP.filtro;
-  const lista=f==='div'?linhasDiv:f==='falta'?linhasFalta:f==='soapp'?linhasSoApp:f==='ok'?linhasOk:f==='ign'?linhasIgn:f==='est'?linhasEst:f==='mant'?linhasMant:f==='ant'?linhasAnt:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend,...linhasOk,...linhasEst.filter((_,i)=>!estApp.has(i)),...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasSoApp,...estPend];
-  const pend=linhasDiv.length+linhasFalta.length+linhasSoApp.length+estPend.length;
+  const lista=f==='div'?linhasDiv:f==='falta'?[...linhasFalta,...linhasEstFalta]:f==='soapp'?linhasSoApp:f==='ok'?[...linhasOk,...linhasEstOk]:f==='ign'?linhasIgn:f==='est'?linhasEst:f==='mant'?linhasMant:f==='ant'?linhasAnt:f==='tudo'?[...linhasDiv,...linhasFalta,...linhasEstFalta,...linhasSoApp,...estPend,...linhasOk,...linhasEstOk,...linhasEst.filter((_,i)=>!estApp.has(i)),...linhasIgn]:[...linhasDiv,...linhasFalta,...linhasEstFalta,...linhasSoApp,...estPend];
+  const pend=linhasDiv.length+linhasFalta.length+linhasEstFalta.length+linhasSoApp.length+estPend.length;
   const chip=(v,rot)=>`<button class="bchip${f===v?' on':''}" onclick="IMP.filtro='${v}';IMP.editando=null;renderImportar()">${rot}</button>`;
   const opts=G.months.map((mo,i)=>`<option value="${i}"${i===IMP.mesIdx?' selected':''}>${escHtml(mo.name)}</option>`).join('');
   el.innerHTML=`<div><div class="page-title">📥 Conferir fatura</div>
@@ -4411,24 +4495,25 @@ function renderImportar(){
         <div>Estão no app e não vêm no arquivo do Open Finance, por isso ficam fora da conta acima.</div>
         <div>Fatura completa estimada: <b>${fmt(totF+somaAnt)}</b> (compare com o valor da fatura no app do banco).</div></div>`:''}
       ${Math.abs(dif)>=0.005?`<div class="cmp-porque"><b>Por que a diferença?</b>
-        ${mantidos.length?`<div>📌 ${plural(mantidos.length,'lançamento mantido','lançamentos mantidos')} no app, fora desta fatura: <b>−${fmt(somaMant)}</b> <button class="cmp-link" onclick="IMP.filtro='mant';renderImportar()">ver</button></div>`:''}
+        ${mantidos.length?`<div>📌 ${plural(mantidos.length,'lançamento mantido','lançamentos mantidos')} no app, fora desta fatura: <b>${sinal(-somaMant)}</b> <button class="cmp-link" onclick="IMP.filtro='mant';renderImportar()">ver</button></div>`:''}
         ${Math.abs(centavos)>=0.005?`<div>🪙 Centavos de arredondamento nas que batem: <b>${centavos>0?'+':''}${fmt(centavos)}</b></div>`:''}
         ${R.div.length?`<div>⚠️ Diferenças de valor: <b>${(()=>{const d=R.div.reduce((t,x)=>t+x.r.valor-x.as.reduce((u,a)=>u+(+a.it.val||0),0),0);return (d>0?'+':'')+fmt(d);})()}</b></div>`:''}
         ${linhasFalta.length?`<div>➕ Faltam no app: <b>+${fmt(R.falta.reduce((t,x)=>t+x.r.valor,0))}</b></div>`:''}
-        ${soApp.length?`<div>❓ Só no app: <b>−${fmt(soApp.reduce((t,a)=>t+(+a.it.val||0),0))}</b></div>`:''}
+        ${soApp.length&&Math.abs(soApp.reduce((t,a)=>t+(+a.it.val||0),0))>=0.005?`<div>❓ Só no app: <b>${sinal(-soApp.reduce((t,a)=>t+(+a.it.val||0),0))}</b></div>`:''}
+        ${linhasEstFalta.length?`<div>↩️ Estornos da fatura que faltam no app: <b>${sinal(-R.estFalta.reduce((t,x)=>t+x.c.valor,0))}</b></div>`:''}
         ${estPend.length?`<div>↩️ Estornadas ainda lançadas no app: <b>−${fmt([...estApp.values()].reduce((t,a)=>t+(+a.it.val||0),0))}</b></div>`:''}
       </div>`:''}
-      <div class="cmp-cont">${pend?`<b>${plural(pend,'pendência','pendências')}</b> · `:'<b>✓ Tudo conferido</b> · '}✅ ${R.ok.length} batem</div>
-      ${(R.ok.length||R.div.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
+      <div class="cmp-cont">${pend?`<b>${plural(pend,'pendência','pendências')}</b> · `:'<b>✓ Tudo conferido</b> · '}✅ ${R.ok.length+R.estOk.length} batem</div>
+      ${(R.ok.length||R.div.length||R.estOk.length)?`<button class="btn-submit" style="margin-top:12px" onclick="impMarcarConferencia()">✓ Marcar conferência em ${escHtml(m.name)}</button>`:''}
     </div>
-    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length})`)}${linhasEst.length?chip('est',`↩️ Estornadas (${linhasEst.length})`):''}${linhasAnt.length?chip('ant',`📦 Anteriores (${linhasAnt.length})`):''}${linhasMant.length?chip('mant',`📌 Mantidos (${linhasMant.length})`):''}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
+    <div class="bchips cmp-filtros">${chip('pend',`Pendências (${pend})`)}${chip('div',`⚠️ Diferenças (${linhasDiv.length})`)}${chip('falta',`➕ Faltam (${linhasFalta.length+linhasEstFalta.length})`)}${chip('soapp',`❓ Só no app (${linhasSoApp.length})`)}${chip('ok',`✅ Batem (${linhasOk.length+linhasEstOk.length})`)}${linhasEst.length?chip('est',`↩️ Estornadas (${linhasEst.length})`):''}${linhasAnt.length?chip('ant',`📦 Anteriores (${linhasAnt.length})`):''}${linhasMant.length?chip('mant',`📌 Mantidos (${linhasMant.length})`):''}${linhasIgn.length?chip('ign',`🙈 Ignorados (${linhasIgn.length})`):''}${chip('tudo','Tudo')}</div>
     <div class="list-card cmp-card">
       <div class="cmp-cab"><div>FATURA</div><div>NO APP</div></div>
       ${lista.join('')||`<div class="empty">${f==='pend'?'🎉 Nenhuma pendência. A fatura bate com o app.':'Nada aqui.'}</div>`}
     </div>
     ${linhasFalta.length>1&&(f==='pend'||f==='falta'||f==='tudo')?`<button class="btn-submit" style="margin-bottom:12px" onclick="impAdicionar()">➕ Adicionar todas que faltam (${linhasFalta.length})</button>`:''}
-    ${IMP.creditos.length?`<details class="list-card imp-det"><summary class="list-head"><div class="list-title">💳 Pagamentos e créditos (não entram)</div></summary>
-      ${IMP.creditos.map(r=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}</div><div class="busca-meta">${escHtml(r.data)}</div></div><div class="imp-val">${fmt(r.valor)}</div></div>`).join('')}</details>`:''}
+    ${IMP.creditos.some(c=>!ehCreditoEstorno(c))?`<details class="list-card imp-det"><summary class="list-head"><div class="list-title">💳 Pagamentos (não entram)</div></summary>
+      ${IMP.creditos.filter(c=>!ehCreditoEstorno(c)).map(r=>`<div class="imp-row"><div class="imp-row-main"><div class="imp-desc">${escHtml(r.desc)}</div><div class="busca-meta">${escHtml(r.data)}</div></div><div class="imp-val">${fmt(r.valor)}</div></div>`).join('')}</details>`:''}
     <div style="display:flex;gap:8px;margin-bottom:12px">${input('📂 Outro arquivo','btn-cancel imp-file2')}<button class="btn-cancel" style="flex:1;padding:12px" onclick="IMP=null;renderImportar()">Fechar</button></div>
   </div>`;
 }
