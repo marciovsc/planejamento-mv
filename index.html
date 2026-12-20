@@ -3994,7 +3994,8 @@ function desenharResultadoCompra(){
 // Compras divididas (Márcio + Raíssa) aparecem na fatura como UMA linha e no app como DOIS
 // lançamentos (mc6 + rc6): o casamento soma os dois. O cartão usado não decide quem pagou.
 // Pessoa sugerida para lançamentos novos (dá para trocar na lista): nome no cartão > final do cartão.
-const FINAL_PESSOA_PADRAO={'8861':'R','1507':'M'};
+// Por banco. Nubank: o CSV oficial não traz o cartão; o arquivo gerado a partir do Open Finance traz (coluna "card").
+const FINAL_PESSOA_PADRAO={c6:{'8861':'R','1507':'M'},nu:{'4133':'R','6239':'M'}};
 let IMP=null;
 const _CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 const _crcByte=(crc,b)=>(_CRC_T[(crc^b)&0xff]^(crc>>>8))>>>0;
@@ -4076,6 +4077,8 @@ function _csvLinha(l){const out=[];let cur='',q=false;for(let i=0;i<l.length;i++
 // "Pix no Crédito - " / "Boleto no Crédito - " no começo. Não traz cartão nem nome de quem comprou.
 function processarNubankCSV(linhas,nome){
   const compras=[],creditos=[];
+  const cab=_csvLinha(linhas[0]||'').map(x=>String(x).trim().toLowerCase());
+  const iCard=cab.findIndex(x=>/^(card|cart[aã]o|final)$/.test(x));
   linhas.slice(1).forEach(l=>{
     const c=_csvLinha(l);if(c.length<3)return;
     const v=_numBR(c[2]);if(!v)return;
@@ -4087,7 +4090,8 @@ function processarNubankCSV(linhas,nome){
     const pm=t.match(/\s*-\s*(?:parcela\s*)?(\d+)\s*\/\s*(\d+)\s*$/i);
     if(pm)t=t.slice(0,pm.index);
     const d=String(c[0]).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const r={data:d?d[3]+'/'+d[2]:'',nome:'',final:'',forma,catBanco:forma==='PIX_CREDITO'?'Pix no crédito':forma==='NUPAY'?'NuPay':forma?'Boleto no crédito':'',
+    const fin=iCard>=0?String(c[iCard]||'').replace(/\D/g,'').slice(-4):'';
+    const r={data:d?d[3]+'/'+d[2]:'',nome:'',final:fin,forma,catBanco:forma==='PIX_CREDITO'?'Pix no crédito':forma==='NUPAY'?'NuPay':forma?'Boleto no crédito':'',
       desc:t.trim(),parc:pm&&+pm[2]>1?{n:+pm[1],t:+pm[2]}:null,valor:Math.abs(v)};
     (v<0?creditos:compras).push(r);
   });
@@ -4105,7 +4109,7 @@ function finalizarLeituraFatura(banco,compras,creditos,nome){
     if(i>=0){estornos.push({compra:compras[i],credito:c});compras.splice(i,1);creditos.splice(creditos.indexOf(c),1);}
   });
   IMP={banco,arquivo:nome,venc,mesIdx,compras,creditos,estornos,pessoa:{},marcados:{},parteR:{}};
-  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':(banco==='c6'&&FINAL_PESSOA_PADRAO[r.final])||'M';IMP.marcados[i]=true;});
+  compras.forEach((r,i)=>{IMP.pessoa[i]=/RA[IÍ]SSA/i.test(r.nome)?'R':r.forma?'M':(FINAL_PESSOA_PADRAO[banco]||{})[r.final]||'M';IMP.marcados[i]=true;});
   impSalvarSessao(true);calcularImportacao();goTab('importar');
 }
 function processarFaturaCSV(texto,nome){
